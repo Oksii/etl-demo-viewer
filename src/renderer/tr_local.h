@@ -47,10 +47,21 @@
 #include <GL/glew.h>
 #endif
 
+#ifdef __EMSCRIPTEN__
+#include "../renderercommon/tr_webgl.h"
+#endif
+
 #include "tr_cvars.h"
 
+#ifdef __EMSCRIPTEN__
+// WebGL 1 (and Emscripten's GL emulation) draw with 16-bit indices.
+// A batch never exceeds SHADER_MAX_VERTEXES (10000) vertices, so this is safe.
+#define GL_INDEX_TYPE       GL_UNSIGNED_SHORT
+typedef unsigned short glIndex_t;
+#else
 #define GL_INDEX_TYPE       GL_UNSIGNED_INT
 typedef unsigned int glIndex_t;
+#endif
 
 // 14 bits
 // can't be increased without changing bit packing for drawsurfs

@@ -63,11 +63,15 @@ set_target_properties(etl PROPERTIES
 	MACOSX_BUNDLE_INFO_PLIST ${CMAKE_SOURCE_DIR}/misc/Info.plist
 )
 
-if((UNIX OR ETL_ARM) AND NOT APPLE AND NOT ANDROID)
+if((UNIX OR ETL_ARM) AND NOT APPLE AND NOT ANDROID AND NOT EMSCRIPTEN)
 	set_target_properties(etl PROPERTIES SUFFIX "${BIN_SUFFIX}")
 endif()
 
 target_compile_definitions(etl PRIVATE ETL_CLIENT=1)
+
+if(EMSCRIPTEN)
+	set_target_properties(etl PROPERTIES LINK_FLAGS "${ETL_EM_CLIENT_LINK_FLAGS}")
+endif()
 
 if(MSVC AND NOT EXISTS ${CMAKE_CURRENT_BINARY_DIR}/etl.vcxproj.user)
 	configure_file(${PROJECT_SOURCE_DIR}/cmake/vs2013.vcxproj.user.in ${CMAKE_CURRENT_BINARY_DIR}/etl.vcxproj.user @ONLY)

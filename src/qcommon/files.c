@@ -258,6 +258,10 @@ char                fs_gamedir[MAX_OSPATH];
 static cvar_t       *fs_debug;
 static cvar_t       *fs_homepath;
 static cvar_t       *fs_basepath;
+
+#ifdef __EMSCRIPTEN__
+qboolean fs_execRestricted = qfalse;
+#endif
 static cvar_t       *fs_basegame;
 static cvar_t       *fs_gamedirvar;
 static searchpath_t *fs_searchpaths;
@@ -1643,6 +1647,18 @@ long FS_FOpenFileReadDir(const char *fileName, searchpath_t *search, fileHandle_
 				*file = 0;
 				return -1;
 			}
+
+#ifdef __EMSCRIPTEN__
+			// Executed config scripts run console commands. Only take them from
+			// the paks we install ourselves, never from paks a server sent us.
+			// (Data files such as weapon.cfg are still read from any pak.)
+			if (fs_execRestricted && FS_IsExt(fileName, ".cfg", strlen(fileName)) &&
+			    Q_stricmpn(search->pack->pakFilename, fs_basepath->string, strlen(fs_basepath->string)))
+			{
+				*file = 0;
+				return -1;
+			}
+#endif
 
 			// look through all the pak file elements
 			pak     = search->pack;
@@ -3803,8 +3819,10 @@ static void FS_AddPackToPath(const char *osPath, const char *gameName)
 {
 	pack_t       *pak;
 	searchpath_t *search;
+	const char   *fileName = strrchr(osPath, PATH_SEP);
 
-	if ((pak = FS_LoadZipFile(osPath, "")) == NULL)
+	// name the pack as a scan of its folder does (pak0, legacy_v2.83.2)
+	if ((pak = FS_LoadZipFile(osPath, fileName ? fileName + 1 : osPath)) == NULL)
 	{
 		return;
 	}
@@ -4459,7 +4477,8 @@ static void FS_AddContainerDirectory(const char *subPath)
 			if (FS_FileInPathExists(tmpPath) && FS_CompareZipChecksum(tmpPath, fs_serverReferencedPaks[i]))
 			{
 				Com_DPrintf("Found referenced pack in container: %s\n", fs_serverReferencedPakNames[i]);
-				FS_AddPackToPath(tmpPath, BASEGAME);
+				// the same game name as a pure server's container mount (legacy/dlcache)
+				FS_AddPackToPath(tmpPath, va("%s/%s", subPath, FS_CONTAINER));
 			}
 		}
 	}
@@ -4857,6 +4876,152 @@ const char *FS_ReferencedPakPureChecksums(void)
 
 	return info;
 }
+
+#ifdef __EMSCRIPTEN__
+/**
+ * @brief Where the browser client's WebAssembly build of a mod pak's code is.
+ *
+ * Game code is shipped per ET: Legacy version: our own version's in
+ * <basepath>/legacy/, older ones in <basepath>/legacy/<pak>/, for example
+ * legacy/legacy_v2.83.2/cgame.mp.wasm32.so. The engine is the same for all;
+ * only cgame has to match the server (ui is loaded before connecting and
+ * stays, as on desktop), so a version folder may hold cgame only.
+ *
+ * @param[in] gamedir mod folder of the pak ("legacy", or "legacy/dlcache" for downloads)
+ * @param[in] pakBasename pak name without .pk3 ("legacy_v2.83.2")
+ * @param[in] module "cgame" or "ui"
+ * @param[out] moduleDir folder relative to the mod dir, "" for the default build
+ * @return qfalse if we have no build of this pak's code
+ */
+qboolean FS_BrowserModuleDir(const char *gamedir, const char *pakBasename, const char *module, char *moduleDir, size_t moduleDirSize)
+{
+	const char *c;
+	char       path[MAX_OSPATH];
+	size_t     modLen = strlen(DEFAULT_MODGAME);
+
+	if (moduleDir && moduleDirSize)
+	{
+		moduleDir[0] = '\0';
+	}
+	// downloaded paks sit in legacy/dlcache; the game code always in legacy/
+	if (Q_stricmpn(gamedir, DEFAULT_MODGAME, modLen) || (gamedir[modLen] != '\0' && gamedir[modLen] != '/')
+	    || Q_stricmpn(pakBasename, DEFAULT_MODGAME "_", modLen + 1))
+	{
+		return qfalse;
+	}
+	if (!Q_stricmp(pakBasename, va("%s_%s", DEFAULT_MODGAME, ETLEGACY_VERSION_SHORT)))
+	{
+		return qtrue;
+	}
+	// the pak name comes from the server: only plain names become paths
+	for (c = pakBasename; *c; c++)
+	{
+		if (!isalnum((unsigned char)*c) && *c != '_' && *c != '.' && *c != '-')
+		{
+			return qfalse;
+		}
+	}
+	if (strstr(pakBasename, ".."))
+	{
+		return qfalse;
+	}
+	Com_sprintf(path, sizeof(path), "%s/%s/%s/%s.mp.wasm32.so", Cvar_VariableString("fs_basepath"), DEFAULT_MODGAME, pakBasename, module);
+	if (!FS_FileInPathExists(path))
+	{
+		// ui stays our own version's, as a desktop client keeps its ui
+		return !Q_stricmp(module, "ui");
+	}
+	if (moduleDir && moduleDirSize)
+	{
+		Q_strncpyz(moduleDir, pakBasename, moduleDirSize);
+	}
+	return qtrue;
+}
+
+/**
+ * @brief Pure-server reference for the browser's mod libraries.
+ *
+ * The browser client never loads code from pk3 files: it uses the WebAssembly
+ * cgame/ui shipped with the client. A pure server still expects the checksum
+ * of the pak the module comes from. That reference is only made when the pak
+ * holding the server's mod binaries is an ET: Legacy mod pak of a version we
+ * ship a WebAssembly build of (see FS_BrowserModuleDir). Any other mod is
+ * refused, since we cannot run its code. The ui is never refused: like a
+ * desktop client, the browser keeps its own ui on every server.
+ *
+ * @param[in] module "cgame" or "ui"
+ * @param[out] pakName name of the pak providing the module, if any
+ * @param[out] moduleDir folder under the mod dir to load the module from ("" = default)
+ * @return qfalse if the module comes from a pak we cannot stand in for
+ */
+qboolean FS_ReferenceBrowserModulePak(const char *module, char *pakName, size_t pakNameSize, char *moduleDir, size_t moduleDirSize)
+{
+	searchpath_t *search;
+	char         dotPrefix[MAX_QPATH], underscorePrefix[MAX_QPATH], macPrefix[MAX_QPATH];
+	size_t       dotLen, underscoreLen, macLen;
+	int          flag = !Q_stricmp(module, "cgame") ? FS_CGAME_REF : FS_UI_REF;
+
+	Com_sprintf(dotPrefix, sizeof(dotPrefix), "%s.mp.", module);
+	Com_sprintf(underscorePrefix, sizeof(underscorePrefix), "%s_mp_", module);
+	Com_sprintf(macPrefix, sizeof(macPrefix), "%s_mac", module);
+	dotLen        = strlen(dotPrefix);
+	underscoreLen = strlen(underscorePrefix);
+	macLen        = strlen(macPrefix);
+
+	if (pakName && pakNameSize)
+	{
+		pakName[0] = '\0';
+	}
+	if (moduleDir && moduleDirSize)
+	{
+		moduleDir[0] = '\0';
+	}
+
+	for (search = fs_searchpaths; search; search = search->next)
+	{
+		pack_t *pak = search->pack;
+		int    i;
+
+		if (!pak || !FS_PakIsPure(pak))
+		{
+			continue;
+		}
+
+		for (i = 0; i < pak->numfiles; i++)
+		{
+			const char *name = pak->buildBuffer[i].name;
+
+			if (Q_stricmpn(name, dotPrefix, dotLen) && Q_stricmpn(name, underscorePrefix, underscoreLen) && Q_stricmpn(name, macPrefix, macLen))
+			{
+				continue;
+			}
+
+			if (pakName && pakNameSize)
+			{
+				Q_strncpyz(pakName, pak->pakBasename, pakNameSize);
+			}
+
+			// the ui always stays our own, as a desktop client keeps its ui:
+			// only reference the pak, so the server's pure check passes
+			if (flag == FS_UI_REF)
+			{
+				pak->referenced |= flag;
+				return qtrue;
+			}
+			if (!FS_BrowserModuleDir(pak->pakGamename, pak->pakBasename, module, moduleDir, moduleDirSize))
+			{
+				return qfalse;
+			}
+
+			pak->referenced |= flag;
+			return qtrue;
+		}
+	}
+
+	// no pak provides the module (offline or unpure server): nothing to reference
+	return qtrue;
+}
+#endif
 
 /**
  * @brief FS_ClearPakReferences

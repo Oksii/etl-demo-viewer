@@ -776,8 +776,21 @@ intptr_t QDECL VM_CallFunc(vm_t *vm, int callNum, ...)
 		}
 		va_end(ap);
 
+#ifdef __EMSCRIPTEN__
+		// Mods define vmMain with exactly 13 arguments (command + 12). WebAssembly
+		// checks the signature of indirect calls, so call it with that arity.
+		{
+			typedef intptr_t (QDECL *VM_ModEntryPoint_t)(intptr_t, intptr_t, intptr_t, intptr_t, intptr_t, intptr_t, intptr_t,
+			                                             intptr_t, intptr_t, intptr_t, intptr_t, intptr_t, intptr_t);
+			VM_ModEntryPoint_t modEntryPoint = (VM_ModEntryPoint_t)vm->entryPoint;
+
+			r = modEntryPoint(callNum, args[0], args[1], args[2], args[3], args[4], args[5], args[6], args[7],
+			                  args[8], args[9], args[10], args[11]);
+		}
+#else
 		r = vm->entryPoint(callNum, args[0], args[1], args[2], args[3], args[4], args[5], args[6], args[7],
 		                   args[8], args[9], args[10], args[11], args[12], args[13], args[14], args[15]);
+#endif
 	}
 #if 0
 	else if (vm->compiled)

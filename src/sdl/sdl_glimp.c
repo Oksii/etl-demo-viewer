@@ -1046,6 +1046,12 @@ static int GLimp_SetMode(glconfig_t *glConfig, int mode, qboolean fullscreen, qb
 			}
 		}
 
+#ifdef __EMSCRIPTEN__
+		// the renderer draws through its WebGL2 backend (tr_webgl.c)
+		SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+		SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+		SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+#endif
 		if ((SDL_glContext = SDL_GL_CreateContext(main_window)) == NULL)
 		{
 			Com_Printf("SDL_GL_CreateContext failed: %s\n", SDL_GetError());
@@ -1235,7 +1241,12 @@ void GLimp_Init(glconfig_t *glConfig, const char *glConfigString)
 
 success:
 	// Only using SDL_SetWindowBrightness to determine if hardware gamma is supported
+#ifdef __EMSCRIPTEN__
+	// no hardware gamma in a browser: the WebGL backend applies the ramp itself
+	glConfig->deviceSupportsGamma = !r_ignorehwgamma->integer;
+#else
 	glConfig->deviceSupportsGamma = !r_ignorehwgamma->integer && SDL_SetWindowBrightness(main_window, 1.0f) >= 0;
+#endif
 
 	re.InitOpenGL();
 
@@ -1334,6 +1345,18 @@ void GLimp_SetGamma(unsigned char red[256], unsigned char green[256], unsigned c
 		Com_Printf(S_COLOR_YELLOW "Device doesn't support gamma or r_ignorehwgamma is set.\n");
 		return;
 	}
+
+#ifdef __EMSCRIPTEN__
+	{
+		extern void wgl_SetGamma(const unsigned char *red, const unsigned char *green, const unsigned char *blue);
+
+		(void)table;
+		(void)i;
+		(void)j;
+		wgl_SetGamma(red, green, blue);
+		return;
+	}
+#endif
 
 	for (i = 0; i < 256; i++)
 	{

@@ -745,6 +745,78 @@ void *Sys_LoadDll(const char *name, qboolean useSystemLib)
  *
  * @return Handle to a mod library
  */
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+/*
+ * Emscripten never unloads a library: dlclose() keeps it, and dlopen() of the
+ * same file returns the old instance with whatever state it had. The desktop
+ * game reloads cgame/ui with fresh memory on every map change and vid_restart,
+ * and the mods rely on that (stale cgame state broke animations after a
+ * vid_restart). So remember each library's memory as it was right after its
+ * first load, and put it back whenever the library is "loaded" again.
+ *
+ * The loader allocates a library's memory (data + bss) with getMemory();
+ * we wrap it to learn where. Only the bytes up to the last non-zero byte are
+ * kept (bss is zero).
+ */
+EM_JS(void, Sys_EmscriptenBeforeLoad, (void), {
+	if (!Module.etjsLibraries)
+	{
+		Module.etjsLibraries = {};
+		var original         = getMemory;
+		getMemory            = function(size) {
+			var ptr = original(size);
+			if (!Module.etjsLastAlloc || size > Module.etjsLastAlloc.size)
+			{
+				Module.etjsLastAlloc = { ptr: ptr, size: size };
+			}
+			return ptr;
+		};
+	}
+	Module.etjsLastAlloc = null;
+});
+
+EM_JS(void, Sys_EmscriptenAfterLoad, (const char *path), {
+	var name    = UTF8ToString(path);
+	var library = Module.etjsLibraries[name];
+	var alloc   = Module.etjsLastAlloc;
+
+	Module.etjsLastAlloc = null;
+	if (alloc && !library)
+	{
+		var bytes = HEAPU8.subarray(alloc.ptr, alloc.ptr + alloc.size);
+		var end   = bytes.length;
+
+		while (end > 0 && bytes[end - 1] === 0)
+		{
+			end--;
+		}
+		Module.etjsLibraries[name] = { ptr: alloc.ptr, size: alloc.size, image: bytes.slice(0, end) };
+	}
+	else if (library && !alloc)
+	{
+		HEAPU8.set(library.image, library.ptr);
+		HEAPU8.fill(0, library.ptr + library.image.length, library.ptr + library.size);
+	}
+});
+
+/**
+ * @brief dlopen() for the browser: gives every load fresh library memory.
+ */
+void *Sys_EmscriptenLoadLibrary(const char *path)
+{
+	void *handle;
+
+	Sys_EmscriptenBeforeLoad();
+	handle = dlopen(path, RTLD_NOW);
+	if (handle)
+	{
+		Sys_EmscriptenAfterLoad(path);
+	}
+	return handle;
+}
+#endif
+
 static void *Sys_TryLibraryLoad(const char *base, const char *gamedir, const char *fname)
 {
 	void *libHandle;
@@ -930,6 +1002,39 @@ void *Sys_LoadGameDll(const char *name, qboolean extract,
 #define LIB_DO_UNPACK qtrue
 #define SEARCHPATH1 homepath
 #define SEARCHPATH2 basepath
+#endif
+
+#ifdef __EMSCRIPTEN__
+	// Browser builds only load the WebAssembly mod libraries shipped with the
+	// client in fs_basepath. Code is never extracted from downloaded pk3 files
+	// (they contain native binaries, and must not inject code into the page).
+	extract = qfalse;
+#undef SEARCHPATH1
+#undef SEARCHPATH2
+#define SEARCHPATH1 basepath
+#define SEARCHPATH2 NULL
+	(void)homepath;
+	{
+		char pakName[MAX_QPATH];
+		char moduleDir[MAX_QPATH];
+
+		// a pure server checks which pak the module came from
+		if (!FS_ReferenceBrowserModulePak(name, pakName, sizeof(pakName), moduleDir, sizeof(moduleDir)))
+		{
+			Com_Error(ERR_DROP, "This server runs %s (%s.pk3), which can't be played in the browser yet.\n\n"
+			                    "Browser play supports unmodified ET: Legacy servers of the versions etjs ships.", gamedir[0] ? gamedir : DEFAULT_MODGAME, pakName);
+			return NULL;
+		}
+		// game code built for an older ET: Legacy version
+		if (moduleDir[0])
+		{
+			char versioned[MAX_OSPATH];
+
+			Com_sprintf(versioned, sizeof(versioned), "%s/%s", moduleDir, fname);
+			Q_strncpyz(fname, versioned, sizeof(fname));
+			Com_Printf("Sys_LoadGameDll: using game code for %s\n", moduleDir);
+		}
+	}
 #endif
 
 #ifndef DEDICATED
@@ -1276,11 +1381,79 @@ void Sys_SetUpConsoleAndSignals(void)
 	signal(SIGTERM, Sys_SigHandler);
 }
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+
+/**
+ * @brief One frame of the browser main loop (driven by requestAnimationFrame)
+ */
+/**
+ * @brief Called by the page when it is closed or navigated away from.
+ *
+ * Tells the server we left (the same "disconnect" the console command
+ * sends), so the player slot frees at once instead of after the server's
+ * timeout. Safe to call when not connected.
+ */
+EMSCRIPTEN_KEEPALIVE void Sys_EmscriptenPageHide(void)
+{
+	CL_Disconnect(qfalse);
+}
+
+qboolean sys_skipRender = qfalse;
+static double sys_lastFrameMs;
+
+static void Sys_EmscriptenRunFrame(qboolean render)
+{
+	sys_skipRender = !render;
+	Com_Frame();
+	sys_skipRender  = qfalse;
+	sys_lastFrameMs = emscripten_get_now();
+}
+
+/**
+ * @brief Input and network frame, called by the page from a timer.
+ *
+ * The browser only paints at the display rate (often 60 Hz). Between paints,
+ * run frames without drawing at com_maxfps (default 125), like the desktop
+ * game: mouse input is read, user commands are sent and packets are received
+ * every ~8 ms instead of every ~17 ms.
+ *
+ * @return milliseconds until the next frame is due
+ */
+EMSCRIPTEN_KEEPALIVE double Sys_EmscriptenTick(void)
+{
+	extern cvar_t *com_maxfps;
+	double        interval = 1000.0 / Com_Clamp(30, 250, com_maxfps ? com_maxfps->integer : 125);
+	double        due      = sys_lastFrameMs + interval - emscripten_get_now();
+
+	if (due > 0.5)
+	{
+		return due;
+	}
+	Sys_EmscriptenRunFrame(qfalse);
+	return interval;
+}
+
+static void Sys_EmscriptenFrame(void)
+{
+	extern void wgl_Present(void);
+
+	Sys_EmscriptenRunFrame(qtrue);
+	// submit what the renderer batched and apply gamma before the browser paints
+	wgl_Present();
+}
+#endif
+
 /**
  * @brief Main game loop
  */
 static int Sys_GameLoop(void)
 {
+#ifdef __EMSCRIPTEN__
+	// Hand control to the browser. This unwinds main() and never returns.
+	emscripten_set_main_loop(Sys_EmscriptenFrame, 0, 1);
+	return EXIT_SUCCESS;
+#else
 	int return_code = EXIT_SUCCESS;
 #ifdef ETLEGACY_DEBUG
 	int startTime, endTime, totalMsec, countMsec;
@@ -1334,6 +1507,7 @@ static int Sys_GameLoop(void)
 #pragma clang diagnostic pop
 #endif /* __clang__ */
 	return return_code;
+#endif /* __EMSCRIPTEN__ */
 }
 
 /**

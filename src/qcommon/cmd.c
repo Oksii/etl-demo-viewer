@@ -311,7 +311,13 @@ void Cmd_Exec_f(void)
 
 	Q_strncpyz(filename, Cmd_Argv(1), sizeof(filename));
 	COM_DefaultExtension(filename, sizeof(filename), ".cfg");
+#ifdef __EMSCRIPTEN__
+	fs_execRestricted = qtrue;
+#endif
 	(void) FS_ReadFile(filename, &f.v);
+#ifdef __EMSCRIPTEN__
+	fs_execRestricted = qfalse;
+#endif
 	if (!f.c)
 	{
 		Com_Printf("couldn't exec %s\n", filename);

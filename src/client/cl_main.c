@@ -34,6 +34,10 @@
  */
 
 #include "client.h"
+
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 #include "snd_local.h"
 
 #include <limits.h>
@@ -548,6 +552,15 @@ void CL_ClearState(void)
  */
 void CL_Disconnect(qboolean showMainMenu)
 {
+#ifdef __EMSCRIPTEN__
+	EM_ASM({
+		if (Module.etjsOnServer)
+		{
+			Module.etjsOnServer('');
+		}
+	});
+#endif
+
 	if (!com_cl_running || !com_cl_running->integer)
 	{
 		return;
@@ -2563,6 +2576,9 @@ void CL_Frame(int msec)
 	CL_SetCGameTime();
 
 	// update the screen
+#ifdef __EMSCRIPTEN__
+	if (!sys_skipRender)
+#endif
 	SCR_UpdateScreen();
 
 	// update the sound

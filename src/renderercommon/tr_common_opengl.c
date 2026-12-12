@@ -545,6 +545,9 @@ int RE_InitOpenGlSubsystems(void)
 
 	// ignore GLEW_ERROR_NO_GLX_DISPLAY for now due to GLEW upstream issue
 	// see https://github.com/nigels-com/glew/issues/172
+#ifndef GLEW_ERROR_NO_GLX_DISPLAY
+#define GLEW_ERROR_NO_GLX_DISPLAY 4 // missing in older glew.h (e.g. Emscripten)
+#endif
 	if (GLEW_OK != glewResult && glewResult != GLEW_ERROR_NO_GLX_DISPLAY)
 	{
 		// glewInit failed, something is seriously wrong

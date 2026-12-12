@@ -35,6 +35,11 @@
 
 #include "client.h"
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+static void CL_CheckBrowserCompatible(void);
+#endif
+
 const char *svc_strings[32] =
 {
 	"svc_bad",
@@ -817,6 +822,20 @@ void CL_ParseGamestate(msg_t *msg)
 	// parse serverId and other cvars
 	CL_SystemInfoChanged();
 
+#ifdef __EMSCRIPTEN__
+	if (!clc.demo.playing)
+	{
+		CL_CheckBrowserCompatible();
+		// the page offers an invite link to this server
+		EM_ASM({
+			if (Module.etjsOnServer)
+			{
+				Module.etjsOnServer(UTF8ToString($0));
+			}
+		}, NET_AdrToString(&clc.serverAddress));
+	}
+#endif
+
 	// Verify if we have all official pakfiles. As we won't
 	// be downloading them, we should be kicked for not having them.
 	if (cl_connectedToPureServer && !FS_VerifyOfficialPaks())
@@ -1046,6 +1065,55 @@ void CL_ParseDownload(msg_t *msg)
 		Com_NextDownload();
 	}
 }
+
+#ifdef __EMSCRIPTEN__
+/**
+ * @brief Refuse servers running a modified copy of the mod's code pack.
+ *
+ * A stock server references the official mod pak (legacy/legacy_v2.86.2.pk3),
+ * which holds the cgame/ui code our WebAssembly builds replace. A server that
+ * references another "legacy_v..." pak (a fork such as Goldstars) needs its
+ * own native code, which can't run in the browser. Say so before downloading
+ * anything, and tell the page so its server list can remember.
+ */
+static void CL_CheckBrowserCompatible(void)
+{
+	const char *systemInfo = cl.gameState.stringData + cl.gameState.stringOffsets[CS_SYSTEMINFO];
+	const char *names      = Info_ValueForKey(systemInfo, "sv_referencedPakNames");
+	const char *official   = va("%s_%s", DEFAULT_MODGAME, ETLEGACY_VERSION_SHORT);
+	char       official_copy[MAX_QPATH];
+	char       prefix[MAX_QPATH];
+	char       *token;
+
+	Q_strncpyz(official_copy, official, sizeof(official_copy));
+	Com_sprintf(prefix, sizeof(prefix), "%s/%s_", DEFAULT_MODGAME, DEFAULT_MODGAME);
+
+	while (names && *(token = COM_ParseExt((char **)&names, qfalse)))
+	{
+		const char *base = strchr(token, '/');
+
+		if (Q_stricmpn(token, prefix, strlen(prefix)) || !base || !Q_stricmp(base + 1, official_copy))
+		{
+			continue;
+		}
+		// an older ET: Legacy version we ship game code for
+		if (FS_BrowserModuleDir(DEFAULT_MODGAME, base + 1, "cgame", NULL, 0))
+		{
+			continue;
+		}
+
+		EM_ASM({
+			if (Module.etjsOnIncompatible)
+			{
+				Module.etjsOnIncompatible(UTF8ToString($0), UTF8ToString($1));
+			}
+		}, NET_AdrToString(&clc.serverAddress), token);
+		Com_Error(ERR_DROP, "This server runs a modified or unsupported ET: Legacy (%s.pk3).\n\n"
+		                    "Its game code can't run in the browser yet. Browser play supports "
+		                    "unmodified ET: Legacy servers of the versions etjs ships.", token);
+	}
+}
+#endif
 
 /**
  * @brief Command strings are just saved off until cgame asks for them

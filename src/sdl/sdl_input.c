@@ -34,6 +34,10 @@
 
 #include "sdl_defs.h"
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
+
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -644,6 +648,16 @@ static void IN_GrabMouse(qboolean grab, qboolean relative)
 
 	if (relative == !mouse_relative)
 	{
+#ifdef __EMSCRIPTEN__
+		// the page shows "click to resume" when the browser dropped a capture
+		// the game still wants (Esc, switching tabs)
+		EM_ASM({
+			if (Module.etjsOnMouseGrab)
+			{
+				Module.etjsOnMouseGrab($0);
+			}
+		}, relative);
+#endif
 		SDL_ShowCursor(!relative);
 #if !defined(__ANDROID__) || (defined(__ANDROID__) && defined(__ANDROID_API__) > 23)
 		// On Android Phones with API <= 23 this is causing App to close since it could not
@@ -1414,6 +1428,36 @@ static void IN_WindowResize(SDL_Event *e)
 		vidRestartTime = Sys_Milliseconds() + 1000;
 	}
 }
+
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+/**
+ * @brief The page was resized: render at the new size (called by the page).
+ *
+ * Same as a desktop window resize: set the custom mode and restart video once
+ * the size has stayed put for a moment. The page waits before calling too.
+ */
+EMSCRIPTEN_KEEPALIVE void Sys_EmscriptenResize(int width, int height)
+{
+	char value[32];
+
+	if (width < 640 || height < 480 || width > 7680 || height > 4320)
+	{
+		return;
+	}
+	if (cls.glconfig.vidWidth == width && cls.glconfig.vidHeight == height)
+	{
+		vidRestartTime = 0;   // back to the current size: nothing to do
+		return;
+	}
+	Com_sprintf(value, sizeof(value), "%d", width);
+	Cvar_Set("r_customwidth", value);
+	Com_sprintf(value, sizeof(value), "%d", height);
+	Cvar_Set("r_customheight", value);
+	Cvar_Set("r_mode", "-1");
+	vidRestartTime = Sys_Milliseconds() + 200;
+}
+#endif
 
 static void IN_WindowMoved(SDL_Event *e)
 {

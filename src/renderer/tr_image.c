@@ -757,13 +757,21 @@ static void Upload32(unsigned *data,
 		}
 	}
 
+#ifdef __EMSCRIPTEN__
+	// WebGL 1 requires the internal format to match the data format (RGBA bytes).
+	// internalFormat is still reported to the rest of the renderer.
+#define ETL_UPLOAD_FORMAT GL_RGBA
+#else
+#define ETL_UPLOAD_FORMAT internalFormat
+#endif
+
 	// copy or resample data as appropriate for first MIP level
 	if ((scaled_width == width) &&
 	    (scaled_height == height))
 	{
 		if (!mipmap)
 		{
-			glTexImage2D(GL_TEXTURE_2D, 0, internalFormat, scaled_width, scaled_height, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
+			glTexImage2D(GL_TEXTURE_2D, 0, ETL_UPLOAD_FORMAT, scaled_width, scaled_height, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
 			*pUploadWidth  = scaled_width;
 			*pUploadHeight = scaled_height;
 			*format        = internalFormat;
@@ -798,7 +806,7 @@ static void Upload32(unsigned *data,
 	*pUploadHeight = scaled_height;
 	*format        = internalFormat;
 
-	glTexImage2D(GL_TEXTURE_2D, 0, internalFormat, scaled_width, scaled_height, 0, GL_RGBA, GL_UNSIGNED_BYTE, scaledBuffer);
+	glTexImage2D(GL_TEXTURE_2D, 0, ETL_UPLOAD_FORMAT, scaled_width, scaled_height, 0, GL_RGBA, GL_UNSIGNED_BYTE, scaledBuffer);
 
 	if (mipmap)
 	{
@@ -824,10 +832,11 @@ static void Upload32(unsigned *data,
 				R_BlendOverTexture((byte *)scaledBuffer, scaled_width * scaled_height, mipBlendColors[miplevel]);
 			}
 
-			glTexImage2D(GL_TEXTURE_2D, miplevel, internalFormat, scaled_width, scaled_height, 0, GL_RGBA, GL_UNSIGNED_BYTE, scaledBuffer);
+			glTexImage2D(GL_TEXTURE_2D, miplevel, ETL_UPLOAD_FORMAT, scaled_width, scaled_height, 0, GL_RGBA, GL_UNSIGNED_BYTE, scaledBuffer);
 		}
 	}
 done:
+#undef ETL_UPLOAD_FORMAT
 
 	if (mipmap)
 	{
@@ -1373,11 +1382,14 @@ void R_SetColorMappings(void)
 		tr.overbrightBits = 0;      // need hardware gamma for overbright
 	}
 
+#ifndef __EMSCRIPTEN__
 	// never overbright in windowed mode if we are not using glsl..
+	// (in the browser the gamma pass covers only the canvas, so it is fine)
 	if (!glConfig.isFullscreen && !tr.gammaProgramUsed)
 	{
 		tr.overbrightBits = 0;
 	}
+#endif
 
 	// allow 2 overbright bits in 24 bit, but only 1 in 16 bit
 	if (glConfig.colorBits > 16)

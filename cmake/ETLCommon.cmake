@@ -94,7 +94,10 @@ endif()
 
 string(TOLOWER "${CMAKE_SYSTEM_PROCESSOR}" system_name_lower)
 
-if(system_name_lower MATCHES "(i386)|(i686)|(x86)|(amd64)")
+if(EMSCRIPTEN)
+	message(STATUS "WebAssembly (Emscripten) architecture detected")
+	set(ETL_WASM 1)
+elseif(system_name_lower MATCHES "(i386)|(i686)|(x86)|(amd64)")
 	message(STATUS "x86 architecture detected")
 	set(ETL_X86 1)
 elseif(system_name_lower MATCHES "(arm)|(aarch64)")

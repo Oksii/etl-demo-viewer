@@ -3616,6 +3616,12 @@ void Com_Frame(void)
 		minUsec = 1000;
 	}
 
+#ifdef __EMSCRIPTEN__
+	// The browser paces frames (requestAnimationFrame), and blocking here
+	// would freeze the page. Run the loop body once to poll the network.
+	minUsec = 0;
+#endif
+
 	do
 	{
 		if (com_sv_running->integer)

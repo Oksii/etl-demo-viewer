@@ -1,0 +1,128 @@
+#-----------------------------------------------------------------
+# Emscripten / WebAssembly browser client
+#-----------------------------------------------------------------
+# Builds the ET: Legacy client (etl.js + etl.wasm) as an Emscripten
+# MAIN_MODULE and the client mod libraries (cgame, ui) as SIDE_MODULEs that
+# the engine loads with dlopen(), exactly like the native .so files.
+#
+# Networking uses Emscripten's SOCKFS, which carries UDP datagrams over a
+# WebSocket to a gateway that relays them to a regular UDP game server.
+#
+# This file only runs for Emscripten builds; native builds are unchanged.
+
+if(NOT EMSCRIPTEN)
+	return()
+endif()
+
+message(STATUS "Configuring Emscripten (WebAssembly) browser client")
+
+macro(ETL_EM_FORCE _name _value)
+	set(${_name} ${_value} CACHE BOOL "" FORCE)
+endmacro()
+
+# What we build: the client and the client-side mod (cgame + ui).
+ETL_EM_FORCE(BUILD_SERVER OFF)
+ETL_EM_FORCE(BUILD_CLIENT ON)
+ETL_EM_FORCE(BUILD_MOD ON)
+ETL_EM_FORCE(BUILD_CLIENT_MOD ON)
+ETL_EM_FORCE(BUILD_SERVER_MOD OFF)
+ETL_EM_FORCE(BUILD_MOD_PK3 OFF)
+ETL_EM_FORCE(CROSS_COMPILE32 OFF)
+ETL_EM_FORCE(ENABLE_MULTI_BUILD OFF)
+ETL_EM_FORCE(RENDERER_DYNAMIC OFF)
+
+# Renderer: the vanilla renderer keeps the original ET look.
+ETL_EM_FORCE(FEATURE_RENDERER1 ON)
+ETL_EM_FORCE(FEATURE_RENDERER2 OFF)
+ETL_EM_FORCE(FEATURE_RENDERER_GLES OFF)
+ETL_EM_FORCE(FEATURE_RENDERER_VULKAN OFF)
+
+# Features that need OS services a browser does not have (or not yet).
+ETL_EM_FORCE(FEATURE_CURL OFF)
+ETL_EM_FORCE(FEATURE_SSL OFF)
+ETL_EM_FORCE(FEATURE_AUTH OFF)
+ETL_EM_FORCE(FEATURE_AUTOUPDATE OFF)
+ETL_EM_FORCE(FEATURE_IPV6 OFF)
+ETL_EM_FORCE(FEATURE_IRC_CLIENT OFF)
+ETL_EM_FORCE(FEATURE_IRC_SERVER OFF)
+ETL_EM_FORCE(FEATURE_OPENAL OFF)
+ETL_EM_FORCE(FEATURE_THEORA OFF)
+ETL_EM_FORCE(FEATURE_OGG_VORBIS OFF)
+ETL_EM_FORCE(FEATURE_FREETYPE OFF)
+ETL_EM_FORCE(FEATURE_PNG OFF)
+ETL_EM_FORCE(FEATURE_DBMS OFF)
+ETL_EM_FORCE(FEATURE_TRACKER OFF)
+ETL_EM_FORCE(FEATURE_LUA OFF)
+ETL_EM_FORCE(FEATURE_OMNIBOT OFF)
+ETL_EM_FORCE(INSTALL_EXTRA OFF)
+ETL_EM_FORCE(INSTALL_OMNIBOT OFF)
+ETL_EM_FORCE(INSTALL_GEOIP OFF)
+ETL_EM_FORCE(INSTALL_WOLFADMIN OFF)
+
+# Libraries: Emscripten ports for SDL2/libjpeg/GL, bundled sources for the
+# small pure-C libraries (zlib, minizip, cJSON).
+ETL_EM_FORCE(BUNDLED_LIBS ON)
+ETL_EM_FORCE(BUNDLED_SDL OFF)
+ETL_EM_FORCE(BUNDLED_JPEG OFF)
+ETL_EM_FORCE(BUNDLED_GLEW OFF)
+ETL_EM_FORCE(BUNDLED_CURL OFF)
+ETL_EM_FORCE(BUNDLED_OPENSSL OFF)
+ETL_EM_FORCE(BUNDLED_WOLFSSL OFF)
+ETL_EM_FORCE(BUNDLED_OPENAL OFF)
+ETL_EM_FORCE(BUNDLED_FREETYPE OFF)
+ETL_EM_FORCE(BUNDLED_PNG OFF)
+ETL_EM_FORCE(BUNDLED_OGG_VORBIS OFF)
+ETL_EM_FORCE(BUNDLED_THEORA OFF)
+ETL_EM_FORCE(BUNDLED_LUA OFF)
+ETL_EM_FORCE(BUNDLED_SQLITE3 OFF)
+ETL_EM_FORCE(BUNDLED_ZLIB ON)
+ETL_EM_FORCE(BUNDLED_MINIZIP ON)
+ETL_EM_FORCE(BUNDLED_CJSON ON)
+
+# Dynamic linking: the engine is the main module, mods are side modules.
+set_property(GLOBAL PROPERTY TARGET_SUPPORTS_SHARED_LIBS TRUE)
+set(CMAKE_SHARED_MODULE_SUFFIX ".so")
+set(CMAKE_SHARED_LIBRARY_SUFFIX ".so")
+set(CMAKE_EXECUTABLE_SUFFIX ".js")
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+
+# Compile-only try_compile checks (the final link needs the full flag set).
+set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
+
+set(ETL_EM_PORT_FLAGS "-sUSE_SDL=2 -sUSE_LIBJPEG=1")
+set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -fPIC ${ETL_EM_PORT_FLAGS}")
+set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fPIC ${ETL_EM_PORT_FLAGS}")
+
+# Side modules (cgame, ui).
+set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -sSIDE_MODULE=1")
+set(CMAKE_MODULE_LINKER_FLAGS "${CMAKE_MODULE_LINKER_FLAGS} -sSIDE_MODULE=1")
+
+# Main module (the engine). The JS shell lives in the etjs web client.
+set(ETL_EM_CLIENT_LINK_FLAGS
+	-sMAIN_MODULE=1
+	-sMODULARIZE=1
+	-sEXPORT_ES6=1
+	-sEXPORT_NAME=createETL
+	-sENVIRONMENT=web
+	-sINVOKE_RUN=0
+	-sEXIT_RUNTIME=1
+	-sALLOW_MEMORY_GROWTH=1
+	-sINITIAL_MEMORY=268435456
+	-sMAXIMUM_MEMORY=2147483648
+	-sSTACK_SIZE=4194304
+	-sFORCE_FILESYSTEM=1
+	-sGL_ENABLE_GET_PROC_ADDRESS=0
+	-sMIN_WEBGL_VERSION=2
+	-sMAX_WEBGL_VERSION=2
+	-sWEBSOCKET_SUBPROTOCOL=binary
+	-sEXPORTED_FUNCTIONS=_main,_Sys_EmscriptenPageHide,_Sys_EmscriptenTick,_Sys_EmscriptenResize
+	-sEXPORTED_RUNTIME_METHODS=FS,IDBFS,callMain,addRunDependency,removeRunDependency,SOCKFS
+	-lidbfs.js
+	-lGL
+	-lGLEW
+	-lwebsocket.js
+	${ETL_EM_PORT_FLAGS}
+)
+string(REPLACE ";" " " ETL_EM_CLIENT_LINK_FLAGS "${ETL_EM_CLIENT_LINK_FLAGS}")
+
+add_definitions(-DETL_EMSCRIPTEN=1)

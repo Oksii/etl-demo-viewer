@@ -46,7 +46,12 @@ void *Sys_LoadLibrary(const char *library);
 #    define Sys_LibraryError()   "unknown"
 #else
 #    include <dlfcn.h>
+#    ifdef __EMSCRIPTEN__
+void *Sys_EmscriptenLoadLibrary(const char *path);
+#    define Sys_LoadLibrary(f)   Sys_EmscriptenLoadLibrary(f)
+#    else
 #    define Sys_LoadLibrary(f)   dlopen(f, RTLD_NOW)
+#    endif
 #    define Sys_UnloadLibrary(h)     dlclose(h)
 #    define Sys_LoadFunction(h, fn)   dlsym(h, fn)
 #    define Sys_LibraryError()   dlerror()

@@ -116,6 +116,9 @@ option(CLIENT_GLVND				"Link against GLVND OpenGL libraries"					OFF)
 set(ET_FS_BASEPATH "" CACHE STRING "Copy required genuine ET files from ET_FS_BASEPATH")
 cmake_dependent_option(ET_KEY	"Copy existing etkey file from ET_FS_BASEPATH)"			ON "ET_FS_BASEPATH" OFF)
 
+# Emscripten (WebAssembly) overrides the options above
+include(cmake/ETLEmscripten.cmake)
+
 if(BUILD_CLIENT OR BUILD_SERVER)
 	set(BUILD_ENGINE ON)
 endif()

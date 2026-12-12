@@ -950,6 +950,16 @@ const char *FS_ReferencedPakPureChecksums(void);
 // back from clients for pure validation
 
 void FS_ClearPakReferences(int flags);
+#ifdef __EMSCRIPTEN__
+/// set while `exec` reads a script: .cfg files then only come from fs_basepath paks
+extern qboolean fs_execRestricted;
+/// set during the input/network frames run between displayed frames
+extern qboolean sys_skipRender;
+#endif
+#ifdef __EMSCRIPTEN__
+qboolean FS_ReferenceBrowserModulePak(const char *module, char *pakName, size_t pakNameSize, char *moduleDir, size_t moduleDirSize);
+qboolean FS_BrowserModuleDir(const char *gamedir, const char *pakBasename, const char *module, char *moduleDir, size_t moduleDirSize);
+#endif
 // clears referenced booleans on loaded pk3s
 void FS_ClearPureServerPacks(void);
 void FS_PureServerSetReferencedPaks(const char *pakSums, const char *pakNames);

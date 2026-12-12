@@ -281,6 +281,17 @@ static ID_INLINE float idSqrt(float x)
 
 #endif // defined(__APPLE__)
 
+//======================= EMSCRIPTEN DEFINES =============================
+
+#ifdef __EMSCRIPTEN__
+
+// Identifies browser (WebAssembly) clients in version strings sent to servers
+#define CPUSTRING   "emscripten-wasm32"
+
+#define PATH_SEP '/'
+
+#endif // __EMSCRIPTEN__
+
 //======================= LINUX DEFINES =================================
 
 // the mac compiler can't handle >32k of locals, so we
