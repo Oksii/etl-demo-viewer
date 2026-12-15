@@ -50,7 +50,9 @@ EM_JS(int, etl_dl_start, (unsigned int id, const char *url, const char *path, co
 	if (!proxy) {
 		return 0;
 	}
-	const target = UTF8ToString(url);
+	const address = UTF8ToString(url);
+	// some servers leave out http:// (libcurl, on desktop, assumes it)
+	const target = address.includes('://') ? address : 'http://' + address;
 	const file = UTF8ToString(path);
 	const ref = UTF8ToString(referer);
 	const state = { done: 0, loaded: 0, total: 0, controller: new AbortController() };

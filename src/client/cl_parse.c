@@ -886,9 +886,36 @@ void CL_ParseDownload(msg_t *msg)
 	unsigned char data[MAX_MSGLEN];
 	int           block;
 	const char    *dlDestPath;
+	// the last redirect we followed, to recognise late repeats of it
+	static char lastRedirectName[MAX_OSPATH];
+	static char lastRedirectURL[MAX_OSPATH];
 
 	if (!*cls.download.downloadTempName)
 	{
+		// A redirect is repeated until the server sees our "wwwdl ack". A file
+		// that downloads faster than that leaves repeats behind: read all of it,
+		// or the rest of this packet is garbage ("Illegible server message").
+		block = MSG_ReadShort(msg);
+		if (block == DLTYPE_WWW)
+		{
+			MSG_ReadString(msg);
+			MSG_ReadLong(msg);
+			MSG_ReadLong(msg);
+			return;
+		}
+		if (!block && MSG_ReadLong(msg) < 0)
+		{
+			MSG_ReadString(msg); // why the server refuses the download
+		}
+		else
+		{
+			size = MSG_ReadShort(msg);
+			if (size < 0 || size > sizeof(data))
+			{
+				Com_Error(ERR_DROP, "CL_ParseDownload: Invalid size %d for download chunk.", size);
+			}
+			MSG_ReadData(msg, data, size);
+		}
 		Com_Printf("Server sending download, but no download was requested\n");
 		CL_AddReliableCommand("stopdl");
 		return;
@@ -901,7 +928,11 @@ void CL_ParseDownload(msg_t *msg)
 	}
 
 	// read the data
+	// Blocks are 1 KB and their number arrives as 16 bits, so it wraps in files
+	// over 32 MB (legacy_v2.84.0.pk3 is one): take the number closest to the
+	// block we're waiting for. The server counts in full and stays near it.
 	block = MSG_ReadShort(msg);
+	block = cls.download.downloadBlock + (short)(block - cls.download.downloadBlock);
 
 	// unfortunately DLTYPE_WWW is -1 FIXME: change this someday!
 	//if (block < 0)
@@ -915,8 +946,22 @@ void CL_ParseDownload(msg_t *msg)
 		if (!cls.download.bWWWDl)
 		{
 			// server is sending us a www download
+			char url[MAX_OSPATH];
+
+			Q_strncpyz(url, MSG_ReadString(msg), sizeof(url));
+			if (!strcmp(url, lastRedirectURL) && Q_stricmp(cls.download.downloadName, lastRedirectName))
+			{
+				// a late repeat of the previous file's redirect, not the one
+				// we asked for now
+				MSG_ReadLong(msg);
+				MSG_ReadLong(msg);
+				return;
+			}
+			Q_strncpyz(lastRedirectURL, url, sizeof(lastRedirectURL));
+			Q_strncpyz(lastRedirectName, cls.download.downloadName, sizeof(lastRedirectName));
+
 			Q_strncpyz(cls.download.originalDownloadName, cls.download.downloadName, sizeof(cls.download.originalDownloadName));
-			Q_strncpyz(cls.download.downloadName, MSG_ReadString(msg), sizeof(cls.download.downloadName));
+			Q_strncpyz(cls.download.downloadName, url, sizeof(cls.download.downloadName));
 			cls.download.downloadSize  = MSG_ReadLong(msg);
 			cls.download.downloadFlags = MSG_ReadLong(msg);
 			if (cls.download.downloadFlags & BIT(DL_FLAG_URL))
@@ -1068,49 +1113,66 @@ void CL_ParseDownload(msg_t *msg)
 
 #ifdef __EMSCRIPTEN__
 /**
- * @brief Refuse servers running a modified copy of the mod's code pack.
+ * @brief Tell the page that this server's game code can't run here, so its
+ * server list can remember, and leave.
+ * @param[in] pak "legacy/<pack>" holding the code, for the report
+ */
+static void CL_RefuseBrowserIncompatible(const char *pak)
+{
+	EM_ASM({
+		if (Module.etjsOnIncompatible)
+		{
+			Module.etjsOnIncompatible(UTF8ToString($0), UTF8ToString($1));
+		}
+	}, NET_AdrToString(&clc.serverAddress), pak);
+	Com_Error(ERR_DROP, "This server runs a modified or unsupported ET: Legacy (%s).\n\n"
+	                    "Its game code can't run in the browser yet. Browser play supports "
+	                    "unmodified ET: Legacy servers of the versions etjs ships.", pak);
+}
+
+/**
+ * @brief Refuse servers whose game code we don't have, before downloading anything.
  *
- * A stock server references the official mod pak (legacy/legacy_v2.86.2.pk3),
- * which holds the cgame/ui code our WebAssembly builds replace. A server that
- * references another "legacy_v..." pak (a fork such as Goldstars) needs its
- * own native code, which can't run in the browser. Say so before downloading
- * anything, and tell the page so its server list can remember.
+ * A server lists all packs of its mod folder in search order, highest priority
+ * first (FS_ReferencedPakNames). A stock server has the official pack with the
+ * cgame/ui code our WebAssembly builds replace (legacy/legacy_v2.86.2.pk3):
+ *
+ * - The first "legacy_v..." pack decides. A fork's (legacy_v2.86.2_goldstars...)
+ *   sorts before the official one; packs an update left behind come after it.
+ * - No such pack at all: the server has its own build of the mod.
+ *
+ * A server can still bring its own cgame in a pack with another name next to
+ * the official one. That shows only once the pack is here (Sys_LoadGameDll).
  */
 static void CL_CheckBrowserCompatible(void)
 {
 	const char *systemInfo = cl.gameState.stringData + cl.gameState.stringOffsets[CS_SYSTEMINFO];
 	const char *names      = Info_ValueForKey(systemInfo, "sv_referencedPakNames");
-	const char *official   = va("%s_%s", DEFAULT_MODGAME, ETLEGACY_VERSION_SHORT);
-	char       official_copy[MAX_QPATH];
-	char       prefix[MAX_QPATH];
+	const char *modDir     = DEFAULT_MODGAME "/";
+	const char *official   = DEFAULT_MODGAME "/" DEFAULT_MODGAME "_v";
+	qboolean   modPacks    = qfalse;
 	char       *token;
-
-	Q_strncpyz(official_copy, official, sizeof(official_copy));
-	Com_sprintf(prefix, sizeof(prefix), "%s/%s_", DEFAULT_MODGAME, DEFAULT_MODGAME);
 
 	while (names && *(token = COM_ParseExt((char **)&names, qfalse)))
 	{
-		const char *base = strchr(token, '/');
-
-		if (Q_stricmpn(token, prefix, strlen(prefix)) || !base || !Q_stricmp(base + 1, official_copy))
+		if (!Q_stricmpn(token, official, strlen(official)))
 		{
-			continue;
-		}
-		// an older ET: Legacy version we ship game code for
-		if (FS_BrowserModuleDir(DEFAULT_MODGAME, base + 1, "cgame", NULL, 0))
-		{
-			continue;
-		}
-
-		EM_ASM({
-			if (Module.etjsOnIncompatible)
+			// our own version, or an older one we ship game code for
+			if (!FS_BrowserModuleDir(DEFAULT_MODGAME, token + strlen(modDir), "cgame", NULL, 0))
 			{
-				Module.etjsOnIncompatible(UTF8ToString($0), UTF8ToString($1));
+				CL_RefuseBrowserIncompatible(token);
 			}
-		}, NET_AdrToString(&clc.serverAddress), token);
-		Com_Error(ERR_DROP, "This server runs a modified or unsupported ET: Legacy (%s.pk3).\n\n"
-		                    "Its game code can't run in the browser yet. Browser play supports "
-		                    "unmodified ET: Legacy servers of the versions etjs ships.", token);
+			return;
+		}
+		if (!Q_stricmpn(token, modDir, strlen(modDir)))
+		{
+			modPacks = qtrue;
+		}
+	}
+
+	if (modPacks)
+	{
+		CL_RefuseBrowserIncompatible(DEFAULT_MODGAME "/own_game_code");
 	}
 }
 #endif

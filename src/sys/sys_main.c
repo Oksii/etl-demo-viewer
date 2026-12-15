@@ -1021,6 +1021,14 @@ void *Sys_LoadGameDll(const char *name, qboolean extract,
 		// a pure server checks which pak the module came from
 		if (!FS_ReferenceBrowserModulePak(name, pakName, sizeof(pakName), moduleDir, sizeof(moduleDir)))
 		{
+			// tell the page, so its server list can remember (see CL_CheckBrowserCompatible).
+			// The page knows which server this is.
+			EM_ASM({
+				if (Module.etjsOnIncompatible)
+				{
+					Module.etjsOnIncompatible('', UTF8ToString($0));
+				}
+			}, va("%s/%s", gamedir[0] ? gamedir : DEFAULT_MODGAME, pakName));
 			Com_Error(ERR_DROP, "This server runs %s (%s.pk3), which can't be played in the browser yet.\n\n"
 			                    "Browser play supports unmodified ET: Legacy servers of the versions etjs ships.", gamedir[0] ? gamedir : DEFAULT_MODGAME, pakName);
 			return NULL;
