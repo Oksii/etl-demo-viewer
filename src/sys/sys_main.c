@@ -1389,7 +1389,26 @@ void Sys_SetUpConsoleAndSignals(void)
 	signal(SIGTERM, Sys_SigHandler);
 }
 
-#ifdef __EMSCRIPTEN__
+#if defined(__EMSCRIPTEN__) && defined(DEDICATED)
+#include <emscripten.h>
+
+/**
+ * @brief One pass of the server, called by its worker from a timer and when
+ * packets arrive. Com_Frame runs a game frame only when one is due (sv_fps).
+ */
+EMSCRIPTEN_KEEPALIVE void Sys_EmscriptenServerFrame(void)
+{
+	Com_Frame();
+}
+
+/**
+ * @brief Run a console command (room settings, kick, map).
+ */
+EMSCRIPTEN_KEEPALIVE void Sys_EmscriptenServerCommand(const char *command)
+{
+	Cbuf_AddText(va("%s\n", command));
+}
+#elif defined(__EMSCRIPTEN__)
 #include <emscripten.h>
 
 /**
@@ -1457,7 +1476,11 @@ static void Sys_EmscriptenFrame(void)
  */
 static int Sys_GameLoop(void)
 {
-#ifdef __EMSCRIPTEN__
+#if defined(__EMSCRIPTEN__) && defined(DEDICATED)
+	// Return to the worker but keep everything alive: it calls Sys_EmscriptenServerFrame.
+	emscripten_exit_with_live_runtime();
+	return EXIT_SUCCESS;
+#elif defined(__EMSCRIPTEN__)
 	// Hand control to the browser. This unwinds main() and never returns.
 	emscripten_set_main_loop(Sys_EmscriptenFrame, 0, 1);
 	return EXIT_SUCCESS;

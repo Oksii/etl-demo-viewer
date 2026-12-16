@@ -777,16 +777,24 @@ intptr_t QDECL VM_CallFunc(vm_t *vm, int callNum, ...)
 		va_end(ap);
 
 #ifdef __EMSCRIPTEN__
-		// Mods define vmMain with exactly 13 arguments (command + 12). WebAssembly
-		// checks the signature of indirect calls, so call it with that arity.
+		// WebAssembly checks the signature of indirect calls, so call vmMain with
+		// exactly the arguments the mods define: command + 12 in cgame and ui,
+		// command + 7 in qagame and tvgame.
+#ifdef DEDICATED
+		{
+			typedef intptr_t (QDECL *VM_ModEntryPoint_t)(intptr_t, intptr_t, intptr_t, intptr_t, intptr_t, intptr_t, intptr_t, intptr_t);
+
+			r = ((VM_ModEntryPoint_t)vm->entryPoint)(callNum, args[0], args[1], args[2], args[3], args[4], args[5], args[6]);
+		}
+#else
 		{
 			typedef intptr_t (QDECL *VM_ModEntryPoint_t)(intptr_t, intptr_t, intptr_t, intptr_t, intptr_t, intptr_t, intptr_t,
 			                                             intptr_t, intptr_t, intptr_t, intptr_t, intptr_t, intptr_t);
-			VM_ModEntryPoint_t modEntryPoint = (VM_ModEntryPoint_t)vm->entryPoint;
 
-			r = modEntryPoint(callNum, args[0], args[1], args[2], args[3], args[4], args[5], args[6], args[7],
-			                  args[8], args[9], args[10], args[11]);
+			r = ((VM_ModEntryPoint_t)vm->entryPoint)(callNum, args[0], args[1], args[2], args[3], args[4], args[5], args[6], args[7],
+			                                         args[8], args[9], args[10], args[11]);
 		}
+#endif
 #else
 		r = vm->entryPoint(callNum, args[0], args[1], args[2], args[3], args[4], args[5], args[6], args[7],
 		                   args[8], args[9], args[10], args[11], args[12], args[13], args[14], args[15]);

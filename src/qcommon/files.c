@@ -4903,6 +4903,11 @@ qboolean FS_BrowserModuleDir(const char *gamedir, const char *pakBasename, const
 	{
 		moduleDir[0] = '\0';
 	}
+	// our own assets pak stands in for the mod pak on servers hosted in a browser
+	if (!Q_stricmp(gamedir, DEFAULT_MODGAME) && !Q_stricmp(pakBasename, "etjs_legacy_assets"))
+	{
+		return qtrue;
+	}
 	// downloaded paks sit in legacy/dlcache; the game code always in legacy/
 	if (Q_stricmpn(gamedir, DEFAULT_MODGAME, modLen) || (gamedir[modLen] != '\0' && gamedir[modLen] != '/')
 	    || Q_stricmpn(pakBasename, DEFAULT_MODGAME "_", modLen + 1))

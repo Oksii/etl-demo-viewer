@@ -2301,6 +2301,9 @@ char *ClientConnect(int clientNum, qboolean firstTime, qboolean isBot)
 			}
 		}
 
+		// a room in a browser: tabs of one browser share an etkey, and a player
+		// whose game crashed comes back before the old connection times out
+#ifndef __EMSCRIPTEN__
 		// don't check duplicate guid in developer mod
 		if (!g_cheats.integer)
 		{
@@ -2315,6 +2318,7 @@ char *ClientConnect(int clientNum, qboolean firstTime, qboolean isBot)
 				}
 			}
 		}
+#endif
 	}
 
 	// IP filtering

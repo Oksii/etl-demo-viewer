@@ -16,8 +16,12 @@ set_target_properties(etlded
 	RUNTIME_OUTPUT_DIRECTORY_RELEASE ""
 )
 
-if((UNIX OR ETL_ARM) AND NOT APPLE AND NOT ANDROID)
+if((UNIX OR ETL_ARM) AND NOT APPLE AND NOT ANDROID AND NOT EMSCRIPTEN)
 	set_target_properties(etlded PROPERTIES SUFFIX "${BIN_SUFFIX}")
+endif()
+
+if(EMSCRIPTEN)
+	set_target_properties(etlded PROPERTIES LINK_FLAGS "${ETL_EM_SERVER_LINK_FLAGS}")
 endif()
 
 if(MSVC AND NOT EXISTS ${CMAKE_CURRENT_BINARY_DIR}/etlded.vcxproj.user)

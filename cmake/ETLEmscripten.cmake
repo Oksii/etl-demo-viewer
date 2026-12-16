@@ -20,19 +20,27 @@ macro(ETL_EM_FORCE _name _value)
 	set(${_name} ${_value} CACHE BOOL "" FORCE)
 endmacro()
 
-# What we build: the client and the client-side mod (cgame + ui).
-ETL_EM_FORCE(BUILD_SERVER OFF)
-ETL_EM_FORCE(BUILD_CLIENT ON)
+# What we build: the client and the client-side mod (cgame + ui), or with
+# ETL_EM_SERVER the dedicated server and the server-side mod (qagame), which
+# runs in a Web Worker of the player who hosts a room.
+option(ETL_EM_SERVER "Build the in-browser server instead of the client" OFF)
+if(ETL_EM_SERVER)
+	set(ETL_EM_CLIENT OFF)
+else()
+	set(ETL_EM_CLIENT ON)
+endif()
+ETL_EM_FORCE(BUILD_SERVER ${ETL_EM_SERVER})
+ETL_EM_FORCE(BUILD_CLIENT ${ETL_EM_CLIENT})
 ETL_EM_FORCE(BUILD_MOD ON)
-ETL_EM_FORCE(BUILD_CLIENT_MOD ON)
-ETL_EM_FORCE(BUILD_SERVER_MOD OFF)
+ETL_EM_FORCE(BUILD_CLIENT_MOD ${ETL_EM_CLIENT})
+ETL_EM_FORCE(BUILD_SERVER_MOD ${ETL_EM_SERVER})
 ETL_EM_FORCE(BUILD_MOD_PK3 OFF)
 ETL_EM_FORCE(CROSS_COMPILE32 OFF)
 ETL_EM_FORCE(ENABLE_MULTI_BUILD OFF)
 ETL_EM_FORCE(RENDERER_DYNAMIC OFF)
 
 # Renderer: the vanilla renderer keeps the original ET look.
-ETL_EM_FORCE(FEATURE_RENDERER1 ON)
+ETL_EM_FORCE(FEATURE_RENDERER1 ${ETL_EM_CLIENT})
 ETL_EM_FORCE(FEATURE_RENDERER2 OFF)
 ETL_EM_FORCE(FEATURE_RENDERER_GLES OFF)
 ETL_EM_FORCE(FEATURE_RENDERER_VULKAN OFF)
@@ -51,6 +59,11 @@ ETL_EM_FORCE(FEATURE_OGG_VORBIS OFF)
 ETL_EM_FORCE(FEATURE_FREETYPE OFF)
 ETL_EM_FORCE(FEATURE_PNG OFF)
 ETL_EM_FORCE(FEATURE_DBMS OFF)
+if(ETL_EM_SERVER)
+	# need the database; clients learn from the server that they are off
+	ETL_EM_FORCE(FEATURE_XPSAVE OFF)
+	ETL_EM_FORCE(FEATURE_RATING OFF)
+endif()
 ETL_EM_FORCE(FEATURE_TRACKER OFF)
 ETL_EM_FORCE(FEATURE_LUA OFF)
 ETL_EM_FORCE(FEATURE_OMNIBOT OFF)
@@ -124,5 +137,27 @@ set(ETL_EM_CLIENT_LINK_FLAGS
 	${ETL_EM_PORT_FLAGS}
 )
 string(REPLACE ";" " " ETL_EM_CLIENT_LINK_FLAGS "${ETL_EM_CLIENT_LINK_FLAGS}")
+
+# The server: no graphics, sound or input. Runs in a worker (node for tests).
+set(ETL_EM_SERVER_LINK_FLAGS
+	-sMAIN_MODULE=1
+	-sMODULARIZE=1
+	-sEXPORT_ES6=1
+	-sEXPORT_NAME=createETLServer
+	-sENVIRONMENT=worker,node
+	-sINVOKE_RUN=0
+	-sEXIT_RUNTIME=1
+	-sALLOW_MEMORY_GROWTH=1
+	-sINITIAL_MEMORY=134217728
+	-sMAXIMUM_MEMORY=1073741824
+	-sSTACK_SIZE=4194304
+	-sFORCE_FILESYSTEM=1
+	-sWEBSOCKET_SUBPROTOCOL=binary
+	-sEXPORTED_FUNCTIONS=_main,_Sys_EmscriptenServerFrame,_Sys_EmscriptenServerCommand,_free
+	-sEXPORTED_RUNTIME_METHODS=FS,WORKERFS,callMain,SOCKFS,stringToNewUTF8
+	-lworkerfs.js
+	-lwebsocket.js
+)
+string(REPLACE ";" " " ETL_EM_SERVER_LINK_FLAGS "${ETL_EM_SERVER_LINK_FLAGS}")
 
 add_definitions(-DETL_EMSCRIPTEN=1)

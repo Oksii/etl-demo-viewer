@@ -1155,6 +1155,11 @@ static void CL_CheckBrowserCompatible(void)
 
 	while (names && *(token = COM_ParseExt((char **)&names, qfalse)))
 	{
+		// a room in another player's browser: the same build as this one
+		if (!Q_stricmp(token, DEFAULT_MODGAME "/etjs_legacy_assets"))
+		{
+			return;
+		}
 		if (!Q_stricmpn(token, official, strlen(official)))
 		{
 			// our own version, or an older one we ship game code for
