@@ -128,8 +128,8 @@ set(ETL_EM_CLIENT_LINK_FLAGS
 	-sMIN_WEBGL_VERSION=2
 	-sMAX_WEBGL_VERSION=2
 	-sWEBSOCKET_SUBPROTOCOL=binary
-	-sEXPORTED_FUNCTIONS=_main,_Sys_EmscriptenPageHide,_Sys_EmscriptenTick,_Sys_EmscriptenResize,_Sys_EmscriptenCommand,_free
-	-sEXPORTED_RUNTIME_METHODS=FS,IDBFS,callMain,addRunDependency,removeRunDependency,SOCKFS,stringToNewUTF8
+	-sEXPORTED_FUNCTIONS=_main,_Sys_EmscriptenPageHide,_Sys_EmscriptenTick,_Sys_EmscriptenResize,_Sys_EmscriptenCommand,_Sys_EmscriptenPause,_Sys_EmscriptenStats,_free
+	-sEXPORTED_RUNTIME_METHODS=FS,IDBFS,callMain,addRunDependency,removeRunDependency,SOCKFS,stringToNewUTF8,UTF8ToString
 	-lidbfs.js
 	-lGL
 	-lGLEW

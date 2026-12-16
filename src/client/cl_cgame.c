@@ -1412,6 +1412,79 @@ int CL_FindIncrementThreshold(void)
 #define RESET_TIME  500
 #define HALVE_TIME  100
 
+#ifdef __EMSCRIPTEN__
+/*
+ * Follow how evenly updates arrive.
+ *
+ * The code below goes back 2 ms after a late update and ahead 1 ms after one
+ * in time, so on an uneven line it settles where one update in three is late,
+ * and every late one makes the other players stand still for a moment. Home
+ * Wi-Fi is like that. Here the client keeps as much time in hand as 98 of 100
+ * updates of the last seconds needed, but no more than MAX_HELD ms extra.
+ */
+#define ARRIVALS   160
+#define MAX_HELD   50
+
+clientTiming_t cl_timing;
+
+static int arrivals[ARRIVALS];
+static int arrivalCount;
+static int farOff;
+
+static int QDECL CL_CompareArrivals(const void *a, const void *b)
+{
+	return *(const int *)a - *(const int *)b;
+}
+
+/**
+ * @param[in] newDelta the update's server time minus our clock on arrival
+ * @return qfalse to leave it to the usual way
+ */
+static qboolean CL_FollowArrivals(int newDelta)
+{
+	int sorted[ARRIVALS];
+	int count, frame, late, target, change;
+
+	// somewhere else entirely (joined, map change, a long pause): start again
+	farOff = abs(newDelta - cl.serverTimeDelta) > HALVE_TIME ? farOff + 1 : 0;
+	if (farOff > 3 || abs(newDelta - cl.serverTimeDelta) > RESET_TIME)
+	{
+		arrivalCount = farOff = 0;
+		return qfalse;
+	}
+
+	arrivals[arrivalCount++ % ARRIVALS] = newDelta;
+	if (arrivalCount < 20 || !cl_smoothTime->integer)
+	{
+		return qfalse;
+	}
+
+	count = MIN(arrivalCount, ARRIVALS);
+	Com_Memcpy(sorted, arrivals, count * sizeof(int));
+	qsort(sorted, count, sizeof(int), CL_CompareArrivals);
+	late = MAX(sorted[count / 50], sorted[count / 2] - MAX_HELD);
+
+	frame = 1000 / MAX(1, cl.sv_fps);
+	// the newest update must still be ahead of us when the next one comes
+	target         = late - frame - cl_extrapolationMargin->integer;
+	cl_timing.held = sorted[count / 2] - late;
+
+	change = target - cl.serverTimeDelta;
+	if (change < 0)
+	{
+		cl.serverTimeDelta -= MIN(-change, 2);
+		cl.cgameFlags      |= MASK_CGAMEFLAGS_SERVERTIMEDELTA_BACKWARD;
+	}
+	else if (change > 1 && !(arrivalCount & 3)) // slowly: nobody should see time change speed
+	{
+		cl.serverTimeDelta++;
+		cl.cgameFlags |= MASK_CGAMEFLAGS_SERVERTIMEDELTA_FORWARD;
+	}
+	cl.extrapolatedSnapshot = qfalse;
+	return qtrue;
+}
+#endif
+
 /**
  * @brief Adjust the clients view of server time.
  *
@@ -1444,6 +1517,13 @@ void CL_AdjustTimeDelta(void)
 
 	newDelta   = cl.snapLerp.serverTime - cls.realtime;
 	deltaDelta = abs(newDelta - cl.serverTimeDelta);
+
+#ifdef __EMSCRIPTEN__
+	if (CL_FollowArrivals(newDelta))
+	{
+		return;
+	}
+#endif
 
 	if (deltaDelta > RESET_TIME)
 	{
@@ -1701,6 +1781,17 @@ void CL_SetCGameTime(void)
 		{
 			cl.extrapolatedSnapshot = qtrue;
 		}
+
+#ifdef __EMSCRIPTEN__
+		if (!sys_skipRender)
+		{
+			cl_timing.painted++;
+			if (cl.serverTime > cl.snapLerp.serverTime)
+			{
+				cl_timing.waiting++; // other players stand still in this picture
+			}
+		}
+#endif
 
 		if (cl_showTimeDelta->integer)
 		{

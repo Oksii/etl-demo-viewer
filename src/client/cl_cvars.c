@@ -53,6 +53,9 @@ cvar_t *cl_maxpackets;
 cvar_t *cl_packetdup;
 cvar_t *cl_timeNudge;
 cvar_t *cl_extrapolationMargin;
+#ifdef __EMSCRIPTEN__
+cvar_t *cl_smoothTime; // follow how evenly updates arrive (cl_cgame.c)
+#endif
 cvar_t *cl_showTimeDelta;
 cvar_t *cl_freezeDemo;
 
@@ -133,6 +136,9 @@ void CL_InitCvars()
 
 	cl_extrapolationMargin = Cvar_Get("cl_extrapolationMargin", "1", CVAR_ARCHIVE);
 	Cvar_CheckRange(cl_extrapolationMargin, 0, 10, qtrue);
+#ifdef __EMSCRIPTEN__
+	cl_smoothTime = Cvar_Get("cl_smoothTime", "1", CVAR_TEMP);
+#endif
 
 	cl_timeNudge          = Cvar_Get("cl_timeNudge", "0", CVAR_TEMP);
 	cl_shownet            = Cvar_Get("cl_shownet", "0", CVAR_TEMP);

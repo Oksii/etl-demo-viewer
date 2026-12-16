@@ -79,6 +79,9 @@ extern cvar_t *cl_showSend;
 extern cvar_t *cl_showServerCommands;
 extern cvar_t *cl_timeNudge;
 extern cvar_t *cl_extrapolationMargin;
+#ifdef __EMSCRIPTEN__
+extern cvar_t *cl_smoothTime;
+#endif
 extern cvar_t *cl_showTimeDelta;
 extern cvar_t *cl_freezeDemo;
 

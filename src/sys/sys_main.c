@@ -1395,10 +1395,13 @@ void Sys_SetUpConsoleAndSignals(void)
 /**
  * @brief One pass of the server, called by its worker from a timer and when
  * packets arrive. Com_Frame runs a game frame only when one is due (sv_fps).
+ *
+ * @return milliseconds until the next game frame is due
  */
-EMSCRIPTEN_KEEPALIVE void Sys_EmscriptenServerFrame(void)
+EMSCRIPTEN_KEEPALIVE int Sys_EmscriptenServerFrame(void)
 {
 	Com_Frame();
+	return SV_MsecToNextFrame();
 }
 
 /**
@@ -1410,20 +1413,37 @@ EMSCRIPTEN_KEEPALIVE void Sys_EmscriptenServerCommand(const char *command)
 }
 #elif defined(__EMSCRIPTEN__)
 #include <emscripten.h>
+#include "../client/client.h"
 
-/**
- * @brief One frame of the browser main loop (driven by requestAnimationFrame)
- */
 /**
  * @brief Called by the page when it is closed or navigated away from.
  *
  * Tells the server we left (the same "disconnect" the console command
  * sends), so the player slot frees at once instead of after the server's
- * timeout. Safe to call when not connected.
+ * timeout. Nothing else: CL_Disconnect also loads the main menu, which would
+ * hold up the closing tab. Safe to call when not connected.
  */
 EMSCRIPTEN_KEEPALIVE void Sys_EmscriptenPageHide(void)
 {
-	CL_Disconnect(qfalse);
+	if (cls.state >= CA_CONNECTED)
+	{
+		CL_AddReliableCommand("disconnect");
+		CL_WritePacket();
+		CL_WritePacket();
+		CL_WritePacket();
+	}
+}
+
+static qboolean sys_paused = qfalse;
+
+/**
+ * @brief Stop drawing while the player is out of the match, and start again.
+ * (emscripten_pause_main_loop would end the program: nothing else keeps the
+ * runtime alive.)
+ */
+EMSCRIPTEN_KEEPALIVE void Sys_EmscriptenPause(int pause)
+{
+	sys_paused = pause ? qtrue : qfalse;
 }
 
 /**
@@ -1436,6 +1456,16 @@ EMSCRIPTEN_KEEPALIVE void Sys_EmscriptenCommand(const char *command)
 
 qboolean sys_skipRender = qfalse;
 static double sys_lastFrameMs;
+static double sys_lastPaintMs;
+static double sys_paintPeriodMs = 1000.0 / 60.0;
+static struct
+{
+	int count;
+	int late;
+	double longestGap;
+	double work;
+	double mostWork;
+} sys_paints;
 
 static void Sys_EmscriptenRunFrame(qboolean render)
 {
@@ -1453,29 +1483,97 @@ static void Sys_EmscriptenRunFrame(qboolean render)
  * game: mouse input is read, user commands are sent and packets are received
  * every ~8 ms instead of every ~17 ms.
  *
+ * The time between two paints is divided evenly (one such frame in the middle
+ * at 60 Hz, none at 120 Hz). A frame every 8 ms of its own would drift against
+ * the paints and make commands of 8, 8 and 1 ms, and the game rounds the
+ * player's speed after every command: such short ones move a little differently.
+ *
  * @return milliseconds until the next frame is due
  */
 EMSCRIPTEN_KEEPALIVE double Sys_EmscriptenTick(void)
 {
 	extern cvar_t *com_maxfps;
 	double        interval = 1000.0 / Com_Clamp(30, 250, com_maxfps ? com_maxfps->integer : 125);
-	double        due      = sys_lastFrameMs + interval - emscripten_get_now();
+	double        now      = emscripten_get_now();
+	double        due      = sys_lastFrameMs + interval;
 
-	if (due > 0.5)
+	if (now - sys_lastPaintMs < sys_paintPeriodMs * 3.0)
 	{
-		return due;
+		int    parts = MAX(1, (int)(sys_paintPeriodMs / interval + 0.5));
+		double part  = sys_paintPeriodMs / parts;
+		int    next  = (int)((sys_lastFrameMs - sys_lastPaintMs) / part + 1.5);
+
+		if (next < parts)
+		{
+			due = sys_lastPaintMs + next * part;
+		}
+		else
+		{
+			// the paint comes next; go on without it only when it is late
+			due = MAX(sys_lastPaintMs + next * part, sys_lastFrameMs + part) + part / 2.0;
+		}
+	}
+
+	if (due - now > 0.5)
+	{
+		return due - now;
 	}
 	Sys_EmscriptenRunFrame(qfalse);
-	return interval;
+	return interval / 2.0;
 }
 
 static void Sys_EmscriptenFrame(void)
 {
 	extern void wgl_Present(void);
+	double      now = emscripten_get_now();
+	double      gap = now - sys_lastPaintMs;
+
+	if (sys_paused)
+	{
+		return;
+	}
+
+	// a missed paint is not a slower screen
+	if (gap > 3.0 && gap < sys_paintPeriodMs * 1.5)
+	{
+		sys_paintPeriodMs += (gap - sys_paintPeriodMs) * 0.05;
+	}
+	else if (gap < 100.0)
+	{
+		sys_paintPeriodMs += (gap - sys_paintPeriodMs) * 0.01;
+	}
+	sys_lastPaintMs = now;
 
 	Sys_EmscriptenRunFrame(qtrue);
 	// submit what the renderer batched and apply gamma before the browser paints
 	wgl_Present();
+
+	sys_paints.count++;
+	sys_paints.late += gap > sys_paintPeriodMs * 1.5 && gap < 10000.0;
+	sys_paints.longestGap = MAX(sys_paints.longestGap, gap);
+	now                   = emscripten_get_now() - now;
+	sys_paints.work      += now;
+	sys_paints.mostWork   = MAX(sys_paints.mostWork, now);
+}
+
+/**
+ * @brief How the game is doing, for the page's match report. The pictures are
+ * those since the last call, the rest counts from the start.
+ * @return JSON
+ */
+EMSCRIPTEN_KEEPALIVE const char *Sys_EmscriptenStats(void)
+{
+	const char *stats = va("{\"playing\":%i,\"ping\":%i,\"team\":%i,\"health\":%i,"
+	                       "\"pictures\":%i,\"latePictures\":%i,\"longestGap\":%.1f,\"work\":%.2f,\"mostWork\":%.1f,\"screen\":%.1f,"
+	                       "\"inMatch\":%i,\"waiting\":%i,\"updates\":%i,\"lost\":%i,\"held\":%i,\"commands\":%i}",
+	                       cls.state == CA_ACTIVE, cl.snap.valid ? cl.snap.ping : -1,
+	                       cl.snap.ps.persistant[PERS_TEAM], cl.snap.ps.stats[STAT_HEALTH],
+	                       sys_paints.count, sys_paints.late, sys_paints.longestGap,
+	                       sys_paints.count ? sys_paints.work / sys_paints.count : 0.0, sys_paints.mostWork, 1000.0 / sys_paintPeriodMs,
+	                       cl_timing.painted, cl_timing.waiting, cl_timing.updates, cl_timing.lost, cl_timing.held, cl.cmdNumber);
+
+	Com_Memset(&sys_paints, 0, sizeof(sys_paints));
+	return stats;
 }
 #endif
 

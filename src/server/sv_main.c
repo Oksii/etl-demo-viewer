@@ -1616,6 +1616,21 @@ extern void Sys_Sleep(int msec);
 #define CPU_USAGE_WARNING  70
 #define FRAME_TIME_WARNING 30
 
+#ifdef __EMSCRIPTEN__
+/**
+ * @brief When the next game frame is due, so the browser's timer can wait exactly that long.
+ * @return milliseconds
+ */
+int SV_MsecToNextFrame(void)
+{
+	if (!com_sv_running->integer || sv_fps->integer < 1)
+	{
+		return 25;
+	}
+	return MAX(1, 1000 / sv_fps->integer - sv.timeResidual);
+}
+#endif
+
 /**
  * @brief Player movement occurs as a result of packet events, which happen
  * before SV_Frame is called

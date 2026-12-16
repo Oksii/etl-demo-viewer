@@ -587,6 +587,11 @@ void CL_ParseSnapshot(msg_t *msg)
 
 	cl.newSnapshots = qtrue;
 
+#ifdef __EMSCRIPTEN__
+	cl_timing.updates++;
+	cl_timing.lost += MAX(0, clc.netchan.dropped);
+#endif
+
 	CL_SetSnapshotLerp();
 }
 

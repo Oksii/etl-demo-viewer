@@ -198,6 +198,23 @@ typedef struct
 
 extern clientActive_t cl;
 
+#ifdef __EMSCRIPTEN__
+/**
+ * @struct clientTiming_t
+ * @brief How smooth the game is, counted since the start (Sys_EmscriptenStats)
+ */
+typedef struct
+{
+	int painted;        ///< pictures drawn in a match
+	int waiting;        ///< ...of those, with no newer update from the server: others stand still
+	int updates;        ///< updates received
+	int lost;           ///< updates that never came
+	int held;           ///< ms kept in hand for late updates, compared to the usual one
+} clientTiming_t;
+
+extern clientTiming_t cl_timing;
+#endif
+
 //==================================================================
 
 #define MAX_TIMEDEMO_FRAMES 262140

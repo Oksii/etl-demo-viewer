@@ -468,6 +468,15 @@ void QDECL Com_Error(int code, const char *fmt, ...)
  */
 void Com_Quit_f(void)
 {
+#if defined(__EMSCRIPTEN__) && !defined(DEDICATED)
+	// Shutting the engine down would leave a dead picture on the page. Leave
+	// the match, and the page closes the rest (Module.etjsOnLeave).
+	if (!com_errorEntered)
+	{
+		Cbuf_AddText("disconnect\n");
+		return;
+	}
+#endif
 	// don't try to shutdown if we are in a recursive error
 	if (!com_errorEntered)
 	{
@@ -3411,10 +3420,17 @@ int Com_ModifyMsec(int msec)
 	}
 
 	// don't let it scale below 1 msec
+#if defined(__EMSCRIPTEN__) && defined(DEDICATED)
+	// ...except here: the server runs when packets arrive, also twice within
+	// 1 msec. Counting those as 1 made its clock run 2% fast, and every client
+	// had to keep catching up.
+	msec = MAX(0, msec);
+#else
 	if (msec < 1) // && com_timescale->value
 	{
 		msec = 1;
 	}
+#endif
 
 	if (com_dedicated->integer)
 	{

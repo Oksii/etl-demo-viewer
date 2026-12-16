@@ -2528,6 +2528,15 @@ void CL_Frame(int msec)
 	if (cls.state == CA_DISCONNECTED && !(cls.keyCatchers & KEYCATCH_UI)
 	    && !com_sv_running->integer)
 	{
+#ifdef __EMSCRIPTEN__
+		// out of the match (left, kicked, an error): the page takes over, if it wants to
+		if (EM_ASM_INT({
+			return Module.etjsOnLeave ? (Module.etjsOnLeave(UTF8ToString($0)), 1) : 0;
+		}, com_errorMessage))
+		{
+			return;
+		}
+#endif
 		// if disconnected, bring up the menu
 		S_StopAllSounds();
 		VM_Call(uivm, UI_SET_ACTIVE_MENU, UIMENU_MAIN);

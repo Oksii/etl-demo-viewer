@@ -1346,6 +1346,10 @@ void SCR_DebugGraph(float value);     // FIXME: move logging to common?
 void SV_Init(void);
 void SV_Shutdown(const char *finalmsg);
 void SV_Frame(int msec);
+#ifdef __EMSCRIPTEN__
+int SV_MsecToNextFrame(void);
+extern char com_errorMessage[];
+#endif
 void SV_PacketEvent(const netadr_t *from, msg_t *msg);
 qboolean SV_GameCommand(void);
 int64_t SV_FrameMsec();

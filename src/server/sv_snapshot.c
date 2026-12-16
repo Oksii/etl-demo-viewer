@@ -1085,6 +1085,9 @@ void SV_SendMessageToClient(msg_t *msg, client_t *client, qboolean parseEntities
 	// record information about the message
 	client->frames[client->netchan.outgoingSequence & PACKET_MASK].messageSize   = msg->cursize;
 	client->frames[client->netchan.outgoingSequence & PACKET_MASK].messageSent   = svs.time;
+#ifdef __EMSCRIPTEN__
+	client->frames[client->netchan.outgoingSequence & PACKET_MASK].messageSent   = MAX(1, Sys_Milliseconds());
+#endif
 	client->frames[client->netchan.outgoingSequence & PACKET_MASK].messageAcked  = -1;
 	client->frames[client->netchan.outgoingSequence & PACKET_MASK].parseEntities = parseEntities;
 

@@ -1246,6 +1246,14 @@ qboolean CL_ReadyToSendPacket(void)
 	// send every frame for LAN
 	if (Sys_IsLANAddress(&clc.netchan.remoteAddress))
 	{
+#ifdef __EMSCRIPTEN__
+		// Every room looks like a LAN. On a 240 Hz screen that would be 240
+		// packets a second: send two commands in each instead.
+		if (cls.state == CA_ACTIVE && cls.realtime - clc.lastPacketSentTime < 6)
+		{
+			return qfalse;
+		}
+#endif
 		return qtrue;
 	}
 

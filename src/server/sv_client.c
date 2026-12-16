@@ -2375,7 +2375,17 @@ static void SV_UserMove(client_t *cl, msg_t *msg, qboolean delta)
 	else
 	{
 		// save time for ping calculation
+#ifdef __EMSCRIPTEN__
+		// The first answer counts, in real time. Later packets confirm the same
+		// update again: counting those, and whole server frames, showed up to
+		// 25 ms more than the line takes.
+		if (cl->frames[cl->messageAcknowledge & PACKET_MASK].messageAcked < 0)
+		{
+			cl->frames[cl->messageAcknowledge & PACKET_MASK].messageAcked = MAX(1, Sys_Milliseconds());
+		}
+#else
 		cl->frames[cl->messageAcknowledge & PACKET_MASK].messageAcked = svs.time;
+#endif
 
 		if (!cl->frames[cl->messageAcknowledge & PACKET_MASK].parseEntities)
 		{
