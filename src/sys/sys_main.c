@@ -1426,6 +1426,14 @@ EMSCRIPTEN_KEEPALIVE void Sys_EmscriptenPageHide(void)
 	CL_Disconnect(qfalse);
 }
 
+/**
+ * @brief Run a console command, for buttons on the page (call a vote).
+ */
+EMSCRIPTEN_KEEPALIVE void Sys_EmscriptenCommand(const char *command)
+{
+	Cbuf_AddText(va("%s\n", command));
+}
+
 qboolean sys_skipRender = qfalse;
 static double sys_lastFrameMs;
 

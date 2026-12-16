@@ -153,6 +153,7 @@ typedef struct
 typedef struct
 {
 	GLuint program;
+	int ready;                    ///< linked, and the uniforms looked up
 	GLint uMvp, uEyeZ, uClip, uAlphaRef, uFogColor, uFogParams;
 	int lastState;
 } wglProgram_t;
@@ -317,6 +318,8 @@ static void DefaultState(wglState_t *s)
 }
 
 /// (Re)create our GL objects when the context is new.
+static void PreparePrograms(void);
+
 static int EnsureContext(void)
 {
 	EMSCRIPTEN_WEBGL_CONTEXT_HANDLE context = emscripten_webgl_get_current_context();
@@ -380,6 +383,7 @@ static int EnsureContext(void)
 	wgl.sceneWidth    = wgl.sceneHeight = 0;
 	wgl.boundFbo      = 0;
 	wgl.sceneDrawn    = 0;
+	PreparePrograms();
 	return 1;
 }
 
@@ -790,7 +794,6 @@ static GLuint CompileShader(GLenum type, const char *defines, const char *body)
 {
 	const char *sources[3] = { "#version 300 es\n", defines, body };
 	GLuint     shader      = glCreateShader(type);
-	GLint      ok          = 0;
 
 	if (defines)
 	{
@@ -801,28 +804,16 @@ static GLuint CompileShader(GLenum type, const char *defines, const char *body)
 		glShaderSource(shader, 1, &body, NULL);
 	}
 	glCompileShader(shader);
-	glGetShaderiv(shader, GL_COMPILE_STATUS, &ok);
-	if (!ok)
-	{
-		char log[1024];
-
-		glGetShaderInfoLog(shader, sizeof(log), NULL, log);
-		printf("WebGL backend: shader compile failed: %s\n", log);
-	}
 	return shader;
 }
 
-static wglProgram_t *GetProgram(int key)
+/// Start building a program. The browser can do this in the background until
+/// something asks for the result (see GetProgram).
+static void StartProgram(int key)
 {
 	wglProgram_t *p = &wgl.programs[key];
 	char         defines[160];
 	GLuint       vs, fs;
-	GLint        ok = 0;
-
-	if (p->program)
-	{
-		return p;
-	}
 
 	snprintf(defines, sizeof(defines), "#define ENV0 %d\n#define ENV1 %d\n#define ALPHA %d\n#define FOG %d\n#define CLIP %d\n",
 	         key & 7, (key >> 3) & 7, (key >> 6) & 3, (key >> 8) & 3, (key >> 10) & 1);
@@ -834,6 +825,23 @@ static wglProgram_t *GetProgram(int key)
 	glLinkProgram(p->program);
 	glDeleteShader(vs);
 	glDeleteShader(fs);
+}
+
+static wglProgram_t *GetProgram(int key)
+{
+	wglProgram_t *p = &wgl.programs[key];
+	GLint        ok = 0;
+
+	if (p->ready)
+	{
+		return p;
+	}
+	if (!p->program)
+	{
+		StartProgram(key);
+	}
+	p->ready = 1;
+
 	glGetProgramiv(p->program, GL_LINK_STATUS, &ok);
 	if (!ok)
 	{
@@ -856,6 +864,24 @@ static wglProgram_t *GetProgram(int key)
 	glUniform1i(glGetUniformLocation(p->program, "u_tex1"), 1);
 	wgl.appliedProgram = p->program;
 	return p;
+}
+
+/// Build the programs a match uses while the game loads. Building one the
+/// first time it is needed stalls that frame, for long on some systems.
+static void PreparePrograms(void)
+{
+	int env1, alpha, fog;
+
+	for (env1 = ENV_OFF; env1 <= ENV_MODULATE; env1++)
+	{
+		for (alpha = 0; alpha < 4; alpha++)
+		{
+			for (fog = 0; fog < 3; fog++)
+			{
+				StartProgram(ENV_MODULATE | (env1 << 3) | (alpha << 6) | (fog << 8));
+			}
+		}
+	}
 }
 
 /*

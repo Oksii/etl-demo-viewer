@@ -328,6 +328,41 @@ const char *Sys_Dirname(char *path)
 	return dirname(path);
 }
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+/*
+ * Whether a path may exist. The game looks for every file in its folders
+ * before the paks, so loading a map asks for thousands of files that aren't
+ * there. A stat() for each took half of the loading time: Emscripten builds
+ * and throws an error object every time.
+ */
+EM_JS(int, Sys_EmscriptenMayExist, (const char *path), {
+	var node = FS.root;
+
+	for (var part of UTF8ToString(path).split('/'))
+	{
+		if (part === "" || part === ".")
+		{
+			continue;
+		}
+		if (part === ".." || FS.isLink(node.mode))
+		{
+			return 1; // not worth following: let stat() find out
+		}
+		node = FS.isDir(node.mode) && node.contents ? node.contents[part] : null;
+		if (!node)
+		{
+			return 0;
+		}
+		if (node.mounted)
+		{
+			node = node.mounted.root;
+		}
+	}
+	return 1;
+});
+#endif
+
 /**
  * @brief Safe function to open a file and preventing TOCTOU attacks
  * @param[in] ospath The file path to open
@@ -367,6 +402,13 @@ FILE *Sys_FOpen(const char *ospath, const char *mode)
 		oflag &= ~(O_WRONLY | O_RDONLY);
 		oflag |= O_RDWR;
 	}
+
+#ifdef __EMSCRIPTEN__
+	if (*mode == 'r' && ospath[0] == '/' && !Sys_EmscriptenMayExist(ospath))
+	{
+		return NULL;
+	}
+#endif
 
 	// Check the state (if path exists)
 	if (stat(ospath, &stat_infoBefore) == -1)

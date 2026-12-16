@@ -1063,7 +1063,13 @@ static int GLimp_SetMode(glconfig_t *glConfig, int mode, qboolean fullscreen, qb
 			Com_Printf("SDL_GL_MakeCurrent failed: %s\n", SDL_GetError());
 		}
 
+#ifdef __EMSCRIPTEN__
+		// always draw when the browser paints: an interval of 0 would make
+		// Emscripten draw from a timer, out of step with the display
+		if (SDL_GL_SetSwapInterval(1) == -1)
+#else
 		if (SDL_GL_SetSwapInterval(r_swapInterval->integer) == -1)
+#endif
 		{
 			Com_Printf("SDL_GL_SetSwapInterval failed: %s\n", SDL_GetError());
 		}

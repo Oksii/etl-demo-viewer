@@ -69,6 +69,15 @@ typedef struct
 	const char *pszHelpInfo;
 } cmd_reference_t;
 
+/**
+ * @brief Cmd_CallVote_f returns a value. Calling it through a pointer to a
+ * function that returns none traps in WebAssembly.
+ */
+static void G_callvote_cmd(gentity_t *ent, unsigned int dwCommand, int value)
+{
+	Cmd_CallVote_f(ent, dwCommand, value);
+}
+
 // VC optimizes for dup strings :)
 static const cmd_reference_t aCommandInfo[] =
 {
@@ -92,7 +101,7 @@ static const cmd_reference_t aCommandInfo[] =
 	{ "autorecord",     CMD_USAGE_ANY_TIME,          qtrue,       qfalse, NULL,                                ":^7 Creates a demo with a consistent naming scheme"                                         },
 	{ "autoscreenshot", CMD_USAGE_ANY_TIME,          qtrue,       qfalse, NULL,                                ":^7 Creates a screenshot with a consistent naming scheme"                                   },
 	{ "bottomshots",    CMD_USAGE_ANY_TIME,          qfalse,      qfalse, G_weaponRankings_cmd,                ":^7 Shows WORST player for each weapon. Add ^3<weapon_ID>^7 to show all stats for a weapon" },
-	{ "callvote",       CMD_USAGE_NO_INTERMISSION,   qfalse,      qtrue,  (void (*)(gentity_t *,               unsigned int, int)) Cmd_CallVote_f, " <params>:^7 Calls a vote"                              },
+	{ "callvote",       CMD_USAGE_NO_INTERMISSION,   qfalse,      qtrue,  G_callvote_cmd,                      " <params>:^7 Calls a vote"                                                                             },
 	{ "currenttime",    CMD_USAGE_ANY_TIME,          qtrue,       qfalse, NULL,                                ":^7 Displays current local time"                                                            },
 	{ "dropobj",        CMD_USAGE_NO_INTERMISSION,   qtrue,       qfalse, Cmd_DropObjective_f,                 ":^7 Drop carried objective"                                                                 },
 	{ "fireteam",       CMD_USAGE_NO_INTERMISSION,   qtrue,       qfalse, Cmd_FireTeam_MP_f,                   " <create|disband|leave|apply|invite|warn|kick|propose|privacy|admin>:^7 Manage fireteam"    },

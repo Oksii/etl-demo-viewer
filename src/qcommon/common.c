@@ -3202,6 +3202,19 @@ void Com_Init(char *commandLine)
 	VM_Init();
 	SV_Init();
 
+#if defined(__EMSCRIPTEN__) && !defined(DEDICATED)
+	// a new player's graphics settings: set them before the renderer starts, so
+	// it doesn't have to start twice. Settings on the command line win.
+	if (!com_recommendedSet->integer && !safeMode)
+	{
+		Com_SetRecommended();
+		Cbuf_AddText("exec etjs_defaults.cfg\n");
+		Cbuf_Execute();
+		Com_StartupVariable(NULL);
+		Cvar_Set("com_recommendedSet", "1");
+	}
+#endif
+
 	com_dedicated->modified = qfalse;
 	if (!com_dedicated->integer)
 	{
