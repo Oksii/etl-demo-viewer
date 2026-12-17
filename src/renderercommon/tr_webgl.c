@@ -224,7 +224,13 @@ static struct
 	GLuint rendererFbo;           ///< framebuffer the renderer asked for (0 = screen)
 	GLuint boundFbo;              ///< framebuffer actually bound
 	int sceneDrawn;               ///< something was drawn to the scene target since the last present
+	GLint gammaScale;             ///< uniform: part of the scene target in use, and its last pixel
+	GLfloat scale;                ///< draw this much of the width and height (wgl_SetScale)
+	GLfloat nextScale;
 } wgl;
+
+/// Is the scene drawn into our own target, not directly on the canvas?
+#define OWN_TARGET() (wgl.gammaActive || wgl.scale < 1.f)
 
 static const GLfloat identity[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
 
@@ -339,6 +345,7 @@ static int EnsureContext(void)
 		wgl.indexArena  = malloc(WGL_INDEX_ARENA);
 		DefaultState(&wgl.cur);
 		wgl.matrixMode = FF_MODELVIEW;
+		wgl.scale      = wgl.nextScale = 1.f;
 	}
 	wgl.context = context;
 	memset(wgl.programs, 0, sizeof(wgl.programs));
@@ -433,8 +440,9 @@ static int EnsureSceneTargets(void)
 	glActiveTexture(GL_TEXTURE0);
 	glBindTexture(GL_TEXTURE_2D, wgl.resolveTex);
 	glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, width, height);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+	// at full size every pixel is hit in its middle, so this only smooths a smaller picture
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 	wgl.appliedUnit       = 0;
@@ -477,6 +485,7 @@ static int EnsureSceneTargets(void)
 		}
 		DeleteSceneTargets();
 		wgl.gammaActive = 0;
+		wgl.scale       = wgl.nextScale = 1.f;
 		return 0;
 	}
 	wgl.sceneWidth  = width;
@@ -490,7 +499,7 @@ static void BindTarget(void)
 {
 	GLuint target = wgl.rendererFbo;
 
-	if (target == 0 && wgl.gammaActive && EnsureSceneTargets())
+	if (target == 0 && OWN_TARGET() && EnsureSceneTargets())
 	{
 		target = wgl.sceneFbo;
 	}
@@ -519,10 +528,11 @@ static const char *gammaFragmentSource =
 	"precision highp float;\n"
 	"uniform sampler2D u_scene;\n"
 	"uniform sampler2D u_lut;\n"
+	"uniform vec4 u_part;\n"
 	"in vec2 v_uv;\n"
 	"out vec4 o_color;\n"
 	"void main() {\n"
-	"	ivec3 i = ivec3(clamp(texture(u_scene, v_uv).rgb, 0.0, 1.0) * 255.0 + 0.5);\n"
+	"	ivec3 i = ivec3(clamp(texture(u_scene, min(v_uv * u_part.xy, u_part.zw)).rgb, 0.0, 1.0) * 255.0 + 0.5);\n"
 	"	o_color = vec4(texelFetch(u_lut, ivec2(i.r, 0), 0).r,\n"
 	"	               texelFetch(u_lut, ivec2(i.g, 0), 0).g,\n"
 	"	               texelFetch(u_lut, ivec2(i.b, 0), 0).b, 1.0);\n"
@@ -551,8 +561,10 @@ static int EnsureGammaResources(void)
 			glDeleteProgram(wgl.gammaProgram);
 			wgl.gammaProgram = 0;
 			wgl.gammaActive  = 0;
+			wgl.scale        = wgl.nextScale = 1.f;
 			return 0;
 		}
+		wgl.gammaScale = glGetUniformLocation(wgl.gammaProgram, "u_part");
 		glUseProgram(wgl.gammaProgram);
 		glUniform1i(glGetUniformLocation(wgl.gammaProgram, "u_scene"), 0);
 		glUniform1i(glGetUniformLocation(wgl.gammaProgram, "u_lut"), 1);
@@ -577,6 +589,8 @@ static int EnsureGammaResources(void)
 	return 1;
 }
 
+static GLint Scaled(GLint v);
+
 /**
  * @brief The game's gamma ramp (GLimp_SetGamma), applied when presenting.
  */
@@ -600,13 +614,42 @@ void wgl_SetGamma(const unsigned char *red, const unsigned char *green, const un
 	wgl.gammaUploaded = 0;
 }
 
+/// A length in the renderer's pixels, in the pixels we draw now.
+static GLint Scaled(GLint v)
+{
+	return wgl.scale < 1.f && wgl.rendererFbo == 0 ? (GLint)floorf(v * wgl.scale + 0.5f) : v;
+}
+
+/**
+ * @brief Draw fewer pixels from the next frame on, and stretch the picture.
+ *
+ * Unlike a new video mode this costs nothing, so the page can do it whenever
+ * the graphics card is too slow for the screen. The renderer doesn't notice.
+ */
+EMSCRIPTEN_KEEPALIVE void wgl_SetScale(float scale)
+{
+	wgl.nextScale = scale < 0.3f ? 0.3f : scale > 1.f ? 1.f : scale;
+}
+
 /**
  * @brief Show the finished frame: map the scene through the gamma table.
  */
+static void PresentScene(void);
+
 void wgl_Present(void)
 {
+	PresentScene();
+	if (wgl.scale != wgl.nextScale)
+	{
+		wgl.scale        = wgl.nextScale;
+		wgl.appliedValid = 0;
+	}
+}
+
+static void PresentScene(void)
+{
 	wgl_Flush();
-	if (!wgl.gammaActive || !wgl.sceneDrawn || !wgl.sceneFbo || !EnsureContext() || !EnsureGammaResources())
+	if (!OWN_TARGET() || !wgl.sceneDrawn || !wgl.sceneFbo || !EnsureContext() || !EnsureGammaResources())
 	{
 		return;
 	}
@@ -617,6 +660,12 @@ void wgl_Present(void)
 		glBindFramebuffer(GL_DRAW_FRAMEBUFFER, wgl.resolveFbo);
 		glDisable(GL_SCISSOR_TEST);
 		glBlitFramebuffer(0, 0, wgl.sceneWidth, wgl.sceneHeight, 0, 0, wgl.sceneWidth, wgl.sceneHeight, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+	}
+	{
+		// nobody reads the depth any more: phones needn't write it to memory
+		static const GLenum depth = GL_DEPTH_STENCIL_ATTACHMENT;
+
+		glInvalidateFramebuffer(GL_FRAMEBUFFER, 1, &depth);
 	}
 	glBindFramebuffer(GL_FRAMEBUFFER, 0);
 	wgl.boundFbo = 0;
@@ -630,6 +679,8 @@ void wgl_Present(void)
 	glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
 	glViewport(0, 0, wgl.sceneWidth, wgl.sceneHeight);
 	glUseProgram(wgl.gammaProgram);
+	glUniform4f(wgl.gammaScale, (GLfloat)Scaled(wgl.sceneWidth) / wgl.sceneWidth, (GLfloat)Scaled(wgl.sceneHeight) / wgl.sceneHeight,
+	            (Scaled(wgl.sceneWidth) - 0.5f) / wgl.sceneWidth, (Scaled(wgl.sceneHeight) - 0.5f) / wgl.sceneHeight);
 	glActiveTexture(GL_TEXTURE0);
 	glBindTexture(GL_TEXTURE_2D, wgl.resolveTex);
 	glActiveTexture(GL_TEXTURE1);
@@ -967,12 +1018,16 @@ static void ApplyPipeline(const wglState_t *s, int withTextures)
 	}
 	if (force || memcmp(a->viewport, s->viewport, sizeof(s->viewport)))
 	{
-		glViewport(s->viewport[0], s->viewport[1], s->viewport[2], s->viewport[3]);
+		GLint x = Scaled(s->viewport[0]), y = Scaled(s->viewport[1]);
+
+		glViewport(x, y, Scaled(s->viewport[0] + s->viewport[2]) - x, Scaled(s->viewport[1] + s->viewport[3]) - y);
 		memcpy(a->viewport, s->viewport, sizeof(s->viewport));
 	}
 	if (force || memcmp(a->scissor, s->scissor, sizeof(s->scissor)))
 	{
-		glScissor(s->scissor[0], s->scissor[1], s->scissor[2], s->scissor[3]);
+		GLint x = Scaled(s->scissor[0]), y = Scaled(s->scissor[1]);
+
+		glScissor(x, y, Scaled(s->scissor[0] + s->scissor[2]) - x, Scaled(s->scissor[1] + s->scissor[3]) - y);
 		memcpy(a->scissor, s->scissor, sizeof(s->scissor));
 	}
 	if (force || a->stencilFunc != s->stencilFunc || a->stencilRef != s->stencilRef || a->stencilValueMask != s->stencilValueMask)
@@ -1978,7 +2033,8 @@ void wgl_CopyTexImage2D(GLenum target, GLint level, GLenum internalformat, GLint
 	{
 		GLenum fmt = (internalformat == GL_RGB || internalformat == FF_RGB8 || internalformat == 3) ? GL_RGB : GL_RGBA;
 
-		glCopyTexImage2D(target, level, fmt, x, y, width, height, border);
+		// with texture coordinates from 0 to 1 a smaller copy looks the same
+		glCopyTexImage2D(target, level, fmt, Scaled(x), Scaled(y), Scaled(width), Scaled(height), border);
 	}
 }
 

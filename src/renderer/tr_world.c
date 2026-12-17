@@ -700,6 +700,47 @@ static const byte *R_ClusterPVS(int cluster)
 	return tr.world->vis + cluster * tr.world->clusterBytes;
 }
 
+#define LEAF_CACHE 2048
+
+static struct
+{
+	vec3_t point;
+	mnode_t *leaf;
+} leafCache[LEAF_CACHE];
+
+/**
+ * @brief Forget the remembered points: there is a new map
+ */
+void R_ClearLeafCache(void)
+{
+	Com_Memset(leafCache, 0, sizeof(leafCache));
+}
+
+/**
+ * @brief R_PointInLeaf for points that are asked about again and again
+ *
+ * The mod asks every frame whether hundreds of fixed points (location names,
+ * speakers, game models, coronas) can be seen from the view. Walking down the
+ * map's tree twice for each took a sixth of all the time a frame needs.
+ *
+ * @param[in] p
+ * @return
+ */
+static mnode_t *R_PointInLeafCached(const vec3_t p)
+{
+	unsigned bits[3], slot;
+
+	Com_Memcpy(bits, p, sizeof(bits));
+	slot  = (bits[0] * 73856093u) ^ (bits[1] * 19349663u) ^ (bits[2] * 83492791u);
+	slot  = (slot ^ (slot >> 15)) & (LEAF_CACHE - 1);
+	if (!leafCache[slot].leaf || memcmp(leafCache[slot].point, p, sizeof(vec3_t)))
+	{
+		leafCache[slot].leaf = R_PointInLeaf(p);
+		VectorCopy(p, leafCache[slot].point);
+	}
+	return leafCache[slot].leaf;
+}
+
 /**
  * @brief R_inPVS
  * @param[in] p1
@@ -711,9 +752,9 @@ qboolean R_inPVS(const vec3_t p1, const vec3_t p2)
 	mnode_t    *leaf;
 	const byte *vis;
 
-	leaf = R_PointInLeaf(p1);
+	leaf = R_PointInLeafCached(p1);
 	vis  = R_ClusterPVS(leaf->cluster);
-	leaf = R_PointInLeaf(p2);
+	leaf = R_PointInLeafCached(p2);
 
 	if (!(vis[leaf->cluster >> 3] & (1 << (leaf->cluster & 7))))
 	{

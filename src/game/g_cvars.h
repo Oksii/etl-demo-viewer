@@ -155,6 +155,7 @@ extern vmCvar_t g_swapteams;
 extern vmCvar_t g_antilag;
 
 extern vmCvar_t refereePassword;
+extern vmCvar_t g_hostAddress;
 extern vmCvar_t shoutcastPassword;
 extern vmCvar_t g_spectatorInactivity;
 extern vmCvar_t match_latejoin;

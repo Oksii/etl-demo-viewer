@@ -35,6 +35,13 @@
 
 #include "client.h"
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+
+static float touchMove[2];
+#endif
+
+
 double  frame_msec;
 int64_t frame_usec;
 int64_t old_com_frameTimeUS;
@@ -740,6 +747,19 @@ void CL_KeyMove(usercmd_t *cmd)
 		movespeed     = 64;
 	}
 
+#ifdef __EMSCRIPTEN__
+	if (touchMove[0] != 0.f || touchMove[1] != 0.f)
+	{
+		forward += (int)(127.f * touchMove[1]);
+		side    += (int)(127.f * touchMove[0]);
+		// half way out is walking, like with the key for it: no footsteps
+		if (touchMove[0] * touchMove[0] + touchMove[1] * touchMove[1] <= 0.26f)
+		{
+			cmd->buttons |= BUTTON_WALKING;
+		}
+	}
+#endif
+
 	if (kb[KB_STRAFE].active)
 	{
 		side += movespeed * CL_KeyState(&kb[KB_RIGHT]);
@@ -877,6 +897,56 @@ void CL_MouseEvent(int dx, int dy, int time)
 		cl.mouseDy[cl.mouseIndex] += dy;
 	}
 }
+
+#ifdef __EMSCRIPTEN__
+/**
+ * @brief Where the thumb holds the stick, right and forward from -1 to 1.
+ */
+EMSCRIPTEN_KEEPALIVE void Sys_EmscriptenMove(float right, float forward)
+{
+	touchMove[0] = Com_Clamp(-1.f, 1.f, right);
+	touchMove[1] = Com_Clamp(-1.f, 1.f, forward);
+}
+
+/**
+ * @brief What the player is busy with, so the page shows the right controls.
+ * @return 0 the match, 1 a menu to tap in, 2 something else (loading, the console)
+ */
+EMSCRIPTEN_KEEPALIVE int Sys_EmscriptenScreen(void)
+{
+	if (cls.keyCatchers & (KEYCATCH_UI | KEYCATCH_CGAME))
+	{
+		return 1;
+	}
+	return cls.state == CA_ACTIVE && !(cls.keyCatchers & KEYCATCH_CONSOLE) ? 0 : 2;
+}
+
+/**
+ * @brief A finger on a menu: move the cursor there, and press or let go.
+ * @param[in] x from 0 (left) to 1
+ * @param[in] y from 0 (top) to 1
+ * @param[in] button 1 pressed, 0 let go, -1 only moved
+ */
+EMSCRIPTEN_KEEPALIVE void Sys_EmscriptenTap(float x, float y, int button)
+{
+	vm_t *vm    = cls.keyCatchers & KEYCATCH_UI ? uivm : cls.keyCatchers & KEYCATCH_CGAME ? cgvm : NULL;
+	int  event  = cls.keyCatchers & KEYCATCH_UI ? UI_MOUSE_EVENT : CG_MOUSE_EVENT;
+	float ratio = MAX(1.f, cls.glconfig.windowAspect * RPRATIO43);
+
+	if (!vm)
+	{
+		return;
+	}
+	// menus only know movement: to the corner, and from there
+	VM_Call(vm, event, -10000, -10000);
+	VM_Call(vm, event, (int)(x * SCREEN_WIDTH_F * ratio), (int)(y * SCREEN_HEIGHT_F));
+	VM_Call(vm, event, 0, 0); // the team menu uses the place from before the last movement
+	if (button >= 0)
+	{
+		Com_QueueEvent(0, SE_KEY, K_MOUSE1, button, 0, NULL);
+	}
+}
+#endif
 
 /**
  * @brief Joystick values stay set until changed

@@ -178,6 +178,7 @@ vmCvar_t vote_allow_maprestart;
 vmCvar_t vote_allow_cointoss;
 
 vmCvar_t refereePassword;
+vmCvar_t g_hostAddress;
 vmCvar_t shoutcastPassword;
 vmCvar_t g_debugConstruct;
 vmCvar_t g_landminetimeout;
@@ -474,6 +475,8 @@ cvarTable_t gameCvarTable[] =
 	{ NULL,                               "P",                                 "",                           CVAR_SERVERINFO_NOUPDATE,                        0, qfalse, qfalse },
 
 	{ &refereePassword,                   "refereePassword",                   "none",                       0,                                               0, qfalse, qfalse },
+	// etjs: the player with this address hosts the room in their browser and is its referee
+	{ &g_hostAddress,                     "g_hostAddress",                     "",                           CVAR_INIT,                                       0, qfalse, qfalse },
 	{ &shoutcastPassword,                 "shoutcastPassword",                 "none",                       0,                                               0, qfalse, qfalse },
 	{ &g_spectatorInactivity,             "g_spectatorInactivity",             "0",                          0,                                               0, qfalse, qfalse },
 	{ &match_latejoin,                    "match_latejoin",                    "1",                          0,                                               0, qfalse, qfalse },

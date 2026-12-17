@@ -2631,6 +2631,7 @@ void RE_LoadWorldMap(const char *name)
 
 	VectorNormalize(tr.sunDirection);
 
+	R_ClearLeafCache();
 	tr.worldMapLoaded = qtrue;
 	tr.worldDir       = NULL;
 

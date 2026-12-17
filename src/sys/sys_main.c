@@ -1391,6 +1391,7 @@ void Sys_SetUpConsoleAndSignals(void)
 
 #if defined(__EMSCRIPTEN__) && defined(DEDICATED)
 #include <emscripten.h>
+#include "../server/server.h"
 
 /**
  * @brief One pass of the server, called by its worker from a timer and when
@@ -1410,6 +1411,37 @@ EMSCRIPTEN_KEEPALIVE int Sys_EmscriptenServerFrame(void)
 EMSCRIPTEN_KEEPALIVE void Sys_EmscriptenServerCommand(const char *command)
 {
 	Cbuf_AddText(va("%s\n", command));
+}
+
+/**
+ * @brief Who is on the server, for the host's page.
+ * @return a line per player: slot, address, team, muted, name
+ */
+EMSCRIPTEN_KEEPALIVE const char *Sys_EmscriptenServerPlayers(void)
+{
+	static char players[MAX_CLIENTS * (MAX_NAME_LENGTH + 64)];
+	int         i;
+
+	players[0] = '\0';
+	if (!svs.clients || !com_sv_running->integer)
+	{
+		return players;
+	}
+	for (i = 0; i < sv_maxclients->integer; i++)
+	{
+		const client_t *cl   = &svs.clients[i];
+		const char     *info = sv.configstrings[CS_PLAYERS + i];
+
+		if (cl->state < CS_CONNECTED || !info)
+		{
+			continue;
+		}
+		Q_strcat(players, sizeof(players), va("%i %s ", i, NET_AdrToStringNoPort(&cl->netchan.remoteAddress)));
+		Q_strcat(players, sizeof(players), va("%i ", Q_atoi(Info_ValueForKey(info, "t"))));
+		Q_strcat(players, sizeof(players), va("%i ", Q_atoi(Info_ValueForKey(info, "mu"))));
+		Q_strcat(players, sizeof(players), va("%s\n", cl->name));
+	}
+	return players;
 }
 #elif defined(__EMSCRIPTEN__)
 #include <emscripten.h>
@@ -1458,6 +1490,8 @@ qboolean sys_skipRender = qfalse;
 static double sys_lastFrameMs;
 static double sys_lastPaintMs;
 static double sys_paintPeriodMs = 1000.0 / 60.0;
+static double sys_paintWorkMs;
+static double sys_busyMs;
 static struct
 {
 	int count;
@@ -1469,10 +1503,12 @@ static struct
 
 static void Sys_EmscriptenRunFrame(qboolean render)
 {
-	sys_skipRender = !render;
-	Com_Frame();
-	sys_skipRender  = qfalse;
+	// from start to start: on a slow computer a picture takes most of the time
+	// until the next one, and the input frame between them must not be lost
 	sys_lastFrameMs = emscripten_get_now();
+	sys_skipRender  = !render;
+	Com_Frame();
+	sys_skipRender = qfalse;
 }
 
 /**
@@ -1499,7 +1535,8 @@ EMSCRIPTEN_KEEPALIVE double Sys_EmscriptenTick(void)
 
 	if (now - sys_lastPaintMs < sys_paintPeriodMs * 3.0)
 	{
-		int    parts = MAX(1, (int)(sys_paintPeriodMs / interval + 0.5));
+		// ...unless there is hardly time for the pictures themselves
+		int    parts = sys_paintWorkMs > sys_paintPeriodMs * 0.7 ? 1 : MAX(1, (int)(sys_paintPeriodMs / interval + 0.5));
 		double part  = sys_paintPeriodMs / parts;
 		int    next  = (int)((sys_lastFrameMs - sys_lastPaintMs) / part + 1.5);
 
@@ -1552,8 +1589,19 @@ static void Sys_EmscriptenFrame(void)
 	sys_paints.late += gap > sys_paintPeriodMs * 1.5 && gap < 10000.0;
 	sys_paints.longestGap = MAX(sys_paints.longestGap, gap);
 	now                   = emscripten_get_now() - now;
+	sys_busyMs           += now;
+	sys_paintWorkMs      += (now - sys_paintWorkMs) * 0.1;
 	sys_paints.work      += now;
 	sys_paints.mostWork   = MAX(sys_paints.mostWork, now);
+}
+
+/**
+ * @brief Time spent on pictures since the start, in ms. When pictures come late
+ * although this is little, the graphics card is what's slow.
+ */
+EMSCRIPTEN_KEEPALIVE double Sys_EmscriptenBusy(void)
+{
+	return sys_busyMs;
 }
 
 /**

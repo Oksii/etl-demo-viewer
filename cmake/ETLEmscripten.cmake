@@ -103,8 +103,12 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
 
 set(ETL_EM_PORT_FLAGS "-sUSE_SDL=2 -sUSE_LIBJPEG=1")
-set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -fPIC ${ETL_EM_PORT_FLAGS}")
-set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fPIC ${ETL_EM_PORT_FLAGS}")
+# Vector instructions: a sixth less time per picture. Every browser since 2021
+# (Safari since 16.4, 2023) has them.
+# Messages name source files: without the folders of whoever built it.
+set(ETL_EM_PATH_FLAGS "-ffile-prefix-map=${CMAKE_SOURCE_DIR}/= -ffile-prefix-map=${CMAKE_BINARY_DIR}/=")
+set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -fPIC -msimd128 ${ETL_EM_PATH_FLAGS} ${ETL_EM_PORT_FLAGS}")
+set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fPIC -msimd128 ${ETL_EM_PATH_FLAGS} ${ETL_EM_PORT_FLAGS}")
 
 # Side modules (cgame, ui).
 set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -sSIDE_MODULE=1")
@@ -128,7 +132,7 @@ set(ETL_EM_CLIENT_LINK_FLAGS
 	-sMIN_WEBGL_VERSION=2
 	-sMAX_WEBGL_VERSION=2
 	-sWEBSOCKET_SUBPROTOCOL=binary
-	-sEXPORTED_FUNCTIONS=_main,_Sys_EmscriptenPageHide,_Sys_EmscriptenTick,_Sys_EmscriptenResize,_Sys_EmscriptenCommand,_Sys_EmscriptenPause,_Sys_EmscriptenStats,_free
+	-sEXPORTED_FUNCTIONS=_main,_Sys_EmscriptenPageHide,_Sys_EmscriptenTick,_Sys_EmscriptenResize,_Sys_EmscriptenCommand,_Sys_EmscriptenPause,_Sys_EmscriptenStats,_Sys_EmscriptenBusy,_Sys_EmscriptenTouch,_Sys_EmscriptenMove,_Sys_EmscriptenScreen,_Sys_EmscriptenTap,_wgl_SetScale,_free
 	-sEXPORTED_RUNTIME_METHODS=FS,IDBFS,callMain,addRunDependency,removeRunDependency,SOCKFS,stringToNewUTF8,UTF8ToString
 	-lidbfs.js
 	-lGL
@@ -153,8 +157,8 @@ set(ETL_EM_SERVER_LINK_FLAGS
 	-sSTACK_SIZE=4194304
 	-sFORCE_FILESYSTEM=1
 	-sWEBSOCKET_SUBPROTOCOL=binary
-	-sEXPORTED_FUNCTIONS=_main,_Sys_EmscriptenServerFrame,_Sys_EmscriptenServerCommand,_free
-	-sEXPORTED_RUNTIME_METHODS=FS,WORKERFS,callMain,SOCKFS,stringToNewUTF8
+	-sEXPORTED_FUNCTIONS=_main,_Sys_EmscriptenServerFrame,_Sys_EmscriptenServerCommand,_Sys_EmscriptenServerPlayers,_free
+	-sEXPORTED_RUNTIME_METHODS=FS,WORKERFS,callMain,SOCKFS,stringToNewUTF8,UTF8ToString
 	-lworkerfs.js
 	-lwebsocket.js
 )

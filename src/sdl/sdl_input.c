@@ -621,6 +621,34 @@ static keyNum_t IN_TranslateSDLToQ3Key(SDL_Keysym *keysym, qboolean down)
 	return key;
 }
 
+#ifdef __EMSCRIPTEN__
+static qboolean touchInput = qfalse;
+
+/**
+ * @brief Movement of the mouse (or a finger) since the last frame, from the page.
+ *
+ * SDL only sees mousemove, which browsers hold back until the next picture. The
+ * page also hears pointerrawupdate, so commands between two pictures have the
+ * mouse as it is now.
+ */
+EM_JS(int, IN_PageMouse, (int *dx, int *dy), {
+	var mouse = Module.etjsMouse;
+
+	if (!mouse)
+	{
+		return 0;
+	}
+	var x = Math.trunc(mouse.x);
+	var y = Math.trunc(mouse.y);
+
+	mouse.x -= x;
+	mouse.y -= y;
+	HEAP32[dx >> 2] = x;
+	HEAP32[dy >> 2] = y;
+	return 1;
+});
+#endif
+
 /**
  * @brief IN_GobbleMotionEvents
  */
@@ -632,6 +660,13 @@ static void IN_GobbleMotionEvents(void)
 	SDL_PumpEvents();
 	while (SDL_PeepEvents(dummy, 1, SDL_GETEVENT, SDL_MOUSEMOTION, SDL_MOUSEMOTION) > 0)
 		;
+#ifdef __EMSCRIPTEN__
+	{
+		int dx, dy;
+
+		IN_PageMouse(&dx, &dy);
+	}
+#endif
 }
 
 /**
@@ -657,12 +692,24 @@ static void IN_GrabMouse(qboolean grab, qboolean relative)
 				Module.etjsOnMouseGrab($0);
 			}
 		}, relative);
+		if (touchInput)
+		{
+			mouse_relative = relative;
+			mouse_grabbed  = grab;
+			return;
+		}
 #endif
 		SDL_ShowCursor(!relative);
 #if !defined(__ANDROID__) || (defined(__ANDROID__) && defined(__ANDROID_API__) > 23)
 		// On Android Phones with API <= 23 this is causing App to close since it could not
 		// set relative mouse location (Mouse location is always at top left side of screen)
 		if ((relative_result = SDL_SetRelativeMouseMode((SDL_bool)relative)) != 0)
+#ifdef __EMSCRIPTEN__
+		{
+			Com_DPrintf("no mouse capture in this browser\n"); // the page deals with it
+		}
+		else if (0)
+#endif
 		{
 			// FIXME: this happens on some systems (IR4)
 			if (relative_result == -1)
@@ -1431,6 +1478,15 @@ static void IN_WindowResize(SDL_Event *e)
 
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
+
+/**
+ * @brief The player uses a touch screen: there is no mouse to capture.
+ */
+EMSCRIPTEN_KEEPALIVE void Sys_EmscriptenTouch(int on)
+{
+	touchInput = on ? qtrue : qfalse;
+}
+
 /**
  * @brief The page was resized: render at the new size (called by the page).
  *
@@ -1509,10 +1565,23 @@ static void IN_ProcessEvents(void)
 	static keyNum_t lastKeyDown = 0;
 	qboolean        skipLost    = qfalse;
 
+#ifdef __EMSCRIPTEN__
+	int pageMouse, dx = 0, dy = 0;
+#endif
+
 	if (!SDL_WasInit(SDL_INIT_VIDEO))
 	{
 		return;
 	}
+
+#ifdef __EMSCRIPTEN__
+	// before the buttons: a shot goes where the mouse was when it was fired
+	pageMouse = IN_PageMouse(&dx, &dy);
+	if (mouseActive && (dx || dy))
+	{
+		Com_QueueEvent(lasttime, SE_MOUSE, dx, dy, 0, NULL);
+	}
+#endif
 
 	while (SDL_PollEvent(&e))
 	{
@@ -1672,6 +1741,12 @@ static void IN_ProcessEvents(void)
 			break;
 #endif
 		case SDL_MOUSEMOTION:
+#ifdef __EMSCRIPTEN__
+			if (pageMouse)
+			{
+				break;
+			}
+#endif
 			if (mouseActive)
 			{
 				if (!e.motion.xrel && !e.motion.yrel)

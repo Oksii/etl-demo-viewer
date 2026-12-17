@@ -1761,6 +1761,20 @@ char *CheckUserinfo(int clientNum, char *userinfo)
 }
 
 /**
+ * @brief Is this the player who hosts the room in their browser?
+ *
+ * The server itself sets every player's address, so nobody else can have this
+ * one. Not CompareIPNoPort: to that, 10.1.1.1 and 10.1.1.12 are the same.
+ */
+static qboolean G_IsHost(const gclient_t *client)
+{
+	const char   *address = client->pers.client_ip;
+	const size_t length   = strlen(g_hostAddress.string);
+
+	return length && !strncmp(address, g_hostAddress.string, length) && (address[length] == '\0' || address[length] == ':');
+}
+
+/**
  * @brief Called from ClientConnect when the player first connects and
  * directly by the server system when the player updates a userinfo variable.
  *
@@ -1974,6 +1988,11 @@ void ClientUserinfoChanged(int clientNum)
 			level.fLocalHost         = qtrue;
 			client->sess.referee     = RL_REFEREE;
 		}
+	}
+
+	if (G_IsHost(client))
+	{
+		client->sess.referee = RL_RCON; // can't be voted out, kicked or muted
 	}
 
 	// added for zinx etpro antiwarp
