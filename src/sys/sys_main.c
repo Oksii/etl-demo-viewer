@@ -1507,6 +1507,7 @@ static void Sys_EmscriptenRunFrame(qboolean render)
 	// until the next one, and the input frame between them must not be lost
 	sys_lastFrameMs = emscripten_get_now();
 	sys_skipRender  = !render;
+	CL_ViewerFrame();
 	Com_Frame();
 	sys_skipRender = qfalse;
 }
@@ -1623,6 +1624,7 @@ EMSCRIPTEN_KEEPALIVE const char *Sys_EmscriptenStats(void)
 	Com_Memset(&sys_paints, 0, sizeof(sys_paints));
 	return stats;
 }
+
 #endif
 
 /**

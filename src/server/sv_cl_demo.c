@@ -321,6 +321,193 @@ void SV_CL_DemoCompleted(void)
 	SV_CL_NextDemo();
 }
 
+/*
+ * Saved points: the parser's state once a minute, so a jump starts near its
+ * target instead of at the start of the recording. They are made while the
+ * recording is read, by playing or by jumping, and kept until another one plays.
+ */
+#define DEMO_POINT_MSEC 60000
+#define MAX_DEMO_POINTS 240
+
+typedef struct
+{
+	int offset;                      ///< in the file, of the next message
+	int messageSequence;
+	int commandSequence;
+	int clientNum;
+	int checksumFeed;
+	int size;                        ///< of data, in words
+	unsigned int *data;              ///< svcl, its runs of zeros taken out
+} demoPoint_t;
+
+static struct
+{
+	char demoName[MAX_QPATH];
+	int firstTime;
+	int lastTime;
+	demoPoint_t points[MAX_DEMO_POINTS];
+} demoPoints;
+
+/**
+ * @brief Packs svcl as (zeros, literals, literal words...) until its end
+ * @param[out] out NULL to count only
+ * @return words written
+ */
+static int SV_CL_PackState(unsigned int *out)
+{
+	const unsigned int *in = (const unsigned int *)&svcl;
+	const int          count = sizeof(svcl) / sizeof(*in);
+	int                i = 0, size = 0;
+
+	while (i < count)
+	{
+		int zeros = i, start;
+
+		while (i < count && !in[i])
+		{
+			i++;
+		}
+		zeros = i - zeros;
+		start = i;
+		// a lone zero costs less than a new run
+		while (i < count && (in[i] || (i + 1 < count && in[i + 1])))
+		{
+			i++;
+		}
+		if (out)
+		{
+			out[size]     = zeros;
+			out[size + 1] = i - start;
+			Com_Memcpy(&out[size + 2], &in[start], (i - start) * sizeof(*in));
+		}
+		size += 2 + i - start;
+	}
+	return size;
+}
+
+/**
+ * @brief SV_CL_UnpackState
+ * @param[in] point
+ */
+static void SV_CL_UnpackState(const demoPoint_t *point)
+{
+	unsigned int *out = (unsigned int *)&svcl;
+	int          i    = 0;
+
+	Com_Memset(&svcl, 0, sizeof(svcl));
+	while (i < point->size)
+	{
+		out += point->data[i];
+		Com_Memcpy(out, &point->data[i + 2], point->data[i + 1] * sizeof(*out));
+		out += point->data[i + 1];
+		i   += 2 + point->data[i + 1];
+	}
+}
+
+/**
+ * @brief Keeps the state after the message just read, if its minute has none yet
+ */
+static void SV_CL_SaveDemoPoint(void)
+{
+	demoPoint_t *point;
+	int         slot = (svcl.serverTime - demoPoints.firstTime) / DEMO_POINT_MSEC;
+
+	if (!svclc.demo.playing || !svclc.demo.file || !svcls.firstSnap || !demoPoints.demoName[0] || slot < 1 || slot >= MAX_DEMO_POINTS)
+	{
+		return;
+	}
+	point = &demoPoints.points[slot];
+	if (point->data)
+	{
+		return;
+	}
+
+	point->size = SV_CL_PackState(NULL);
+	point->data = malloc(point->size * sizeof(*point->data));
+	if (!point->data)
+	{
+		return; // jumps take longer without it
+	}
+	SV_CL_PackState(point->data);
+	point->offset          = FS_FTell(svclc.demo.file);
+	point->messageSequence = svclc.serverMessageSequence;
+	point->commandSequence = svclc.serverCommandSequence;
+	point->clientNum       = svclc.clientNum;
+	point->checksumFeed    = svclc.checksumFeed;
+	Com_DPrintf("demo point %i: %i KB\n", slot, (int)(point->size * sizeof(*point->data) / 1024));
+}
+
+/**
+ * @brief Finds the time of the recording's last snapshot, without playing it
+ * @return 0 if there is none
+ */
+static int SV_CL_FindLastTime(void)
+{
+	static byte data[MAX_MSGLEN];
+	int         offsets[16];
+	int         header[2];
+	int         count = 0, i, time = 0;
+	int         start = FS_FTell(svclc.demo.file);
+
+	(void)FS_Seek(svclc.demo.file, 0, FS_SEEK_SET);
+	while (FS_Read(header, 8, svclc.demo.file) == 8 && LittleLong(header[1]) > 0)
+	{
+		offsets[count++ % ARRAY_LEN(offsets)] = FS_FTell(svclc.demo.file) - 4;
+		if (FS_Seek(svclc.demo.file, LittleLong(header[1]), FS_SEEK_CUR))
+		{
+			break;
+		}
+	}
+
+	for (i = 1; i <= MIN(count, (int)ARRAY_LEN(offsets)) && !time; i++)
+	{
+		msg_t msg;
+		int   size, cmd;
+
+		(void)FS_Seek(svclc.demo.file, offsets[(count - i) % ARRAY_LEN(offsets)], FS_SEEK_SET);
+		if (FS_Read(&size, 4, svclc.demo.file) != 4 || (size = LittleLong(size)) > (int)sizeof(data)
+		    || FS_Read(data, size, svclc.demo.file) != size)
+		{
+			continue; // cut off
+		}
+		MSG_Init(&msg, data, sizeof(data));
+		msg.cursize = size;
+		MSG_Bitstream(&msg);
+		MSG_ReadLong(&msg);
+		while ((cmd = MSG_ReadByte(&msg)) == svc_serverCommand)
+		{
+			MSG_ReadLong(&msg);
+			MSG_ReadString(&msg);
+		}
+		if (cmd == svc_snapshot)
+		{
+			time = MSG_ReadLong(&msg);
+		}
+	}
+	(void)FS_Seek(svclc.demo.file, start, FS_SEEK_SET);
+	return time;
+}
+
+/**
+ * @brief The recording's first and last server time
+ * @param[out] first
+ * @param[out] last
+ */
+void SV_CL_DemoTimes(int *first, int *last)
+{
+	*first = demoPoints.firstTime;
+	*last  = demoPoints.lastTime;
+}
+
+/**
+ * @brief SV_CL_DemoEnded
+ * @return qtrue once the last snapshot was read
+ */
+qboolean SV_CL_DemoEnded(void)
+{
+	return demoPoints.lastTime && svcl.serverTime >= demoPoints.lastTime;
+}
+
 /**
  * @brief SV_CL_ReadDemoMessage
  */
@@ -381,6 +568,7 @@ void SV_CL_ReadDemoMessage(void)
 	svclc.lastPacketTime = svcls.realtime;
 	buf.readcount        = 0;
 	SV_CL_ParseServerMessage_Ext(&buf, 0);
+	SV_CL_SaveDemoPoint();
 }
 
 /**
@@ -416,33 +604,43 @@ void SV_CL_FastForward_f(void)
 }
 
 /**
- * @brief SV_CL_PlayDemo_f
+ * @brief Starts a map as a client that joins at a saved point would
+ * @param[in] point
  */
-void SV_CL_PlayDemo_f(void)
+static void SV_CL_StartAtPoint(const demoPoint_t *point)
+{
+	SV_CL_UnpackState(point);
+	(void)FS_Seek(svclc.demo.file, point->offset, FS_SEEK_SET);
+	svclc.serverMessageSequence     = svclc.serverMessageSequenceLatest = point->messageSequence;
+	svclc.serverCommandSequence     = svclc.serverCommandSequenceLatest = point->commandSequence;
+	svclc.lastExecutedServerCommand = point->commandSequence;
+	svclc.clientNum                 = point->clientNum;
+	svclc.checksumFeed              = svclc.checksumFeedLatest = point->checksumFeed;
+	svclc.serverIdLatest            = svcl.serverId;
+
+	SV_CL_SystemInfoChanged();
+	SV_CL_ConfigstringInfoChanged(CS_SERVERINFO);
+	SV_CL_ConfigstringInfoChanged(CS_WOLFINFO);
+	FS_ConditionalRestart(svclc.checksumFeed);
+	svclc.moveDelta = qfalse;
+	SV_CL_DownloadsComplete();
+	Cvar_Set("cl_paused", "0");
+	svcls.fixHitch          = qfalse;
+	svcls.isGamestateParsed = svcls.isDelayed;
+	svcls.firstSnap         = qtrue;
+	SV_CL_LinkSnapshotEntities();
+}
+
+/**
+ * @brief SV_CL_DemoStart
+ * @param[in] demo
+ * @param[in] time server time to start near, 0 for the start
+ */
+static void SV_CL_DemoStart(char *demo, int time)
 {
 	char name[MAX_OSPATH], nextDemo[MAX_OSPATH];
 	char *demoFile;
 	int  nextDemoNo;
-
-#ifdef DEDICATED
-	if (Cmd_Argc() != 2)
-	{
-		Com_Printf("usage: demo <demoname>\n");
-		return;
-	}
-#else
-	if (Cmd_Argc() != 3)
-	{
-		Com_Printf("usage: tv demo <demoname>\n");
-		return;
-	}
-#endif
-
-	if (sv_etltv_delay->integer)
-	{
-		Com_Printf("sv_etltv_delay must be set to 0 to play demo (current value %d).\n", sv_etltv_delay->integer);
-		return;
-	}
 
 	SV_CL_Disconnect();
 
@@ -453,7 +651,7 @@ void SV_CL_PlayDemo_f(void)
 	}
 
 	// open the demo file (should be the last arg)
-	demoFile = Cmd_Argv(Cmd_Argc() - 1);
+	demoFile = demo;
 	Com_sprintf(name, MAX_OSPATH, "tvdemos/%s.%s%d", demoFile, SVCLDEMOEXT, PROTOCOL_VERSION);
 	FS_FOpenFileRead(name, &svclc.demo.file, qtrue);
 
@@ -482,12 +680,137 @@ void SV_CL_PlayDemo_f(void)
 
 	Q_strncpyz(svcls.servername, demoFile, sizeof(svcls.servername));
 
+	if (Q_stricmp(demoPoints.demoName, demo))
+	{
+		int i;
+
+		for (i = 0; i < MAX_DEMO_POINTS; i++)
+		{
+			free(demoPoints.points[i].data);
+		}
+		Com_Memset(&demoPoints, 0, sizeof(demoPoints));
+		demoPoints.lastTime = SV_CL_FindLastTime();
+	}
+	else if (time)
+	{
+		int slot = MIN((time - demoPoints.firstTime) / DEMO_POINT_MSEC, MAX_DEMO_POINTS - 1);
+
+		while (slot > 0 && !demoPoints.points[slot].data)
+		{
+			slot--;
+		}
+		// a point may be a little into its minute
+		if (slot > 0)
+		{
+			SV_CL_StartAtPoint(&demoPoints.points[slot]);
+		}
+	}
+
 	while (!svcls.firstSnap || !svcl.serverTime)
 	{
 		SV_CL_ReadDemoMessage();
 	}
 
+	if (!demoPoints.demoName[0])
+	{
+		demoPoints.firstTime = svcl.serverTime;
+		Q_strncpyz(demoPoints.demoName, demo, sizeof(demoPoints.demoName));
+	}
+
 	sv.time = svcl.serverTime;
+}
+
+/**
+ * @brief SV_CL_PlayDemo_f
+ */
+void SV_CL_PlayDemo_f(void)
+{
+#ifdef DEDICATED
+	if (Cmd_Argc() != 2)
+	{
+		Com_Printf("usage: demo <demoname>\n");
+		return;
+	}
+#else
+	if (Cmd_Argc() != 3)
+	{
+		Com_Printf("usage: tv demo <demoname>\n");
+		return;
+	}
+#endif
+
+	if (sv_etltv_delay->integer)
+	{
+		Com_Printf("sv_etltv_delay must be set to 0 to play demo (current value %d).\n", sv_etltv_delay->integer);
+		return;
+	}
+
+	SV_CL_DemoStart(Cmd_Argv(Cmd_Argc() - 1), 0);
+}
+
+/**
+ * @brief Plays on from another moment of the recording
+ * @param[in] time server time, kept within the recording
+ */
+void SV_CL_SeekDemo(int time)
+{
+	char name[MAX_QPATH];
+
+	if (!svclc.demo.playing)
+	{
+		return;
+	}
+	if (demoPoints.lastTime)
+	{
+		time = MIN(time, demoPoints.lastTime - 1000);
+	}
+	time = MAX(time, demoPoints.firstTime + 1);
+
+	Q_strncpyz(name, svclc.demo.demoName, sizeof(name));
+	SV_CL_DemoStart(name, time);
+
+	svclc.demo.skipping        = qtrue;
+	svclc.demo.fastForwardTime = time;
+}
+
+/**
+ * @brief SV_CL_Skip_f skips the demo forward or backwards
+ */
+void SV_CL_Skip_f(void)
+{
+	char *arg;
+	int  time;
+
+#ifdef DEDICATED
+	if (Cmd_Argc() != 2)
+	{
+		Com_Printf("usage: skip <seconds>\n");
+		return;
+	}
+#else
+	if (Cmd_Argc() != 3)
+	{
+		Com_Printf("usage: tv skip <seconds>\n");
+		return;
+	}
+#endif
+
+	if (!svclc.demo.playing)
+	{
+		Com_Printf("Must be playing a demo\n");
+		return;
+	}
+
+	arg  = Cmd_Argv(Cmd_Argc() - 1);
+	time = Q_atoi(arg);
+
+	if (!time)
+	{
+		Com_Printf("Could not convert time argument '%s' to valid integer\n", arg);
+		return;
+	}
+
+	SV_CL_SeekDemo(time * 1000 + sv.time);
 }
 
 #ifdef DEDICATED
@@ -517,6 +840,7 @@ void SV_CL_DemoInit(void)
 	Cmd_AddCommand("stoprecord", SV_CL_StopRecord_f);
 	Cmd_AddCommand("demo", SV_CL_PlayDemo_f);
 	Cmd_AddCommand("ff", SV_CL_FastForward_f);
+	Cmd_AddCommand("skip", SV_CL_Skip_f);
 	Cmd_SetCommandCompletionFunc("demo", SV_CL_CompleteDemoName);
 }
 

@@ -780,13 +780,17 @@ intptr_t QDECL VM_CallFunc(vm_t *vm, int callNum, ...)
 		// WebAssembly checks the signature of indirect calls, so call vmMain with
 		// exactly the arguments the mods define: command + 12 in cgame and ui,
 		// command + 7 in qagame and tvgame.
-#ifdef DEDICATED
+#ifndef DEDICATED
+		// the client runs tvgame too when it plays a TV demo
+		if (!Q_stricmp(vm->name, "tvgame"))
+#endif
 		{
 			typedef intptr_t (QDECL *VM_ModEntryPoint_t)(intptr_t, intptr_t, intptr_t, intptr_t, intptr_t, intptr_t, intptr_t, intptr_t);
 
 			r = ((VM_ModEntryPoint_t)vm->entryPoint)(callNum, args[0], args[1], args[2], args[3], args[4], args[5], args[6]);
 		}
-#else
+#ifndef DEDICATED
+		else
 		{
 			typedef intptr_t (QDECL *VM_ModEntryPoint_t)(intptr_t, intptr_t, intptr_t, intptr_t, intptr_t, intptr_t, intptr_t,
 			                                             intptr_t, intptr_t, intptr_t, intptr_t, intptr_t, intptr_t);

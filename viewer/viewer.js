@@ -1,0 +1,382 @@
+// Plays an ETLTV recording on a canvas with ET: Legacy's own client.
+//
+//   const viewer = await createViewer({ canvas, recording: '/demo.tv_84', map: 'supply', licenseAccepted: true });
+//   viewer.follow(3);
+//
+// README.md lists the options and what a viewer can do. The page owns the mouse
+// and the keyboard: the engine only gets commands, and movement in the free camera.
+
+import createETL from './engine/etl.js';
+import { openPak } from './pak.js';
+import { createSound } from './sound.js';
+import { load, save } from './store.js';
+
+export const LICENSE_URL = new URL('ET-EULA.txt', import.meta.url).href;
+
+const PAKS = 'https://dl.etl.lol/game/et/etmain/';
+const MAPS = 'https://dl.etl.lol/maps/et/etmain/';
+// the free 2003 release and its last patch: these never change
+const PAK0_SIZE = 228138631;
+const NAME = /^[\w.+-]+$/;
+
+export class ViewerError extends Error {
+	/** @param {'license'|'webgl'|'recording'|'map'|'files'|'engine'} reason */
+	constructor(reason, message) {
+		super(message);
+		this.reason = reason;
+	}
+}
+
+export async function createViewer({
+	canvas,
+	recording,
+	map,
+	licenseAccepted = false,
+	config = '',
+	hud = null,
+	volume = 0.5,
+	paused = false,
+	paksUrl = PAKS,
+	mapsUrl = MAPS,
+	onProgress = () => {},
+	onError = () => {},
+	onLog = () => {},
+}) {
+	if (!licenseAccepted) {
+		throw new ViewerError('license', 'The game files need their licence accepted first.');
+	}
+	if (!NAME.test(map)) {
+		throw new ViewerError('map', `Not a map name: ${map}`);
+	}
+	if (!document.createElement('canvas').getContext('webgl2')) {
+		throw new ViewerError('webgl', 'This browser has no WebGL 2.');
+	}
+
+	let loaded = 0;
+	let total = 0;
+	const onBytes = (bytes) => onProgress((loaded += bytes), total);
+	const onSize = (bytes) => onProgress(loaded, (total += bytes));
+
+	const download = async (url, reason, options) => {
+		const response = await fetch(url, options).catch(() => null);
+		if (!response?.ok) {
+			throw new ViewerError(reason, `${url}: ${response ? `HTTP ${response.status}` : 'no answer'}`);
+		}
+		onSize(Number(response.headers.get('Content-Length')) || 0);
+		const parts = [];
+		for (const reader = response.body.getReader(); ;) {
+			const { done, value } = await reader.read();
+			if (done) {
+				break;
+			}
+			parts.push(value);
+			onBytes(value.length);
+		}
+		return new Uint8Array(await new Blob(parts).arrayBuffer());
+	};
+	/** A pak that is kept whole, and asked about only when it may have changed. */
+	const pak = async (url, reason, fixed) => {
+		const [kept] = await load([url]);
+		if (kept && fixed) {
+			return kept.bytes;
+		}
+		const head = await fetch(url, { method: 'HEAD' }).catch(() => null);
+		const tag = head?.headers.get('ETag') ?? head?.headers.get('Last-Modified');
+		if (kept && (!head || (tag && kept.tag === tag))) {
+			return kept.bytes;
+		}
+		const bytes = await download(url, reason);
+		save([[url, { tag, bytes: bytes.slice() }]]); // the engine takes the other over
+		return bytes;
+	};
+	const own = (file) => download(new URL(file, import.meta.url).href, 'engine', { cache: 'no-cache' });
+	const blocks = async () => {
+		const list = async (name) => (await fetch(new URL(`maps/${name}.json`, import.meta.url)).catch(() => null))?.json().catch(() => null);
+		return (await list(map)) ?? (await list('common')) ?? [];
+	};
+
+	const { getContext } = HTMLCanvasElement.prototype;
+	canvas.getContext = function (type, attributes) {
+		return getContext.call(this, type, { ...attributes, alpha: false, antialias: false, powerPreference: 'high-performance' });
+	};
+	const sound = await createSound();
+	sound.setVolume(volume);
+	const log = (line) => onLog(line.replace(/\x1b\[[\d;]*m/g, ''));
+
+	const engine = createETL({
+		canvas,
+		SDL2: sound.sdl,
+		print: log,
+		printErr: log,
+		stdin: () => null,
+		locateFile: (file) => new URL(`engine/${file}`, import.meta.url).href,
+	});
+	let Module, pak0, files;
+	try {
+		[Module, pak0, ...files] = await Promise.all([
+			engine,
+			blocks().then((list) => openPak(`${paksUrl}pak0.pk3`, PAK0_SIZE, list, onBytes, onSize)).catch((e) => {
+				throw new ViewerError('files', e.message);
+			}),
+			pak(`${paksUrl}pak1.pk3`, 'files', true).then((bytes) => ['etmain/pak1.pk3', bytes]),
+			pak(`${paksUrl}pak2.pk3`, 'files', true).then((bytes) => ['etmain/pak2.pk3', bytes]),
+			pak(`${mapsUrl}${map}.pk3`, 'map', false).then((bytes) => [`etmain/${map}.pk3`, bytes]),
+			(typeof recording === 'string' ? download(recording, 'recording') : Promise.resolve(recording)).then((bytes) => ['legacy/tvdemos/recording.tv_84', bytes]),
+			...['cgame.mp.wasm32.so', 'ui.mp.wasm32.so', 'tvgame.mp.wasm32.so', 'etjs_legacy_assets.pk3'].map(async (name) => [`legacy/${name}`, await own(`engine/legacy/${name}`)]),
+		]);
+	} catch (error) {
+		sound.close();
+		throw error;
+	}
+
+	const { FS } = Module;
+	const write = (path, data) => {
+		const parts = path.split('/').slice(1, -1);
+		parts.reduce((folder, part) => {
+			const next = `${folder}/${part}`;
+			if (!FS.analyzePath(next).exists) {
+				FS.mkdir(next);
+			}
+			return next;
+		}, '');
+		FS.writeFile(path, data, { canOwn: true });
+	};
+	for (const [path, bytes] of files) {
+		write(`/etl/${path}`, bytes);
+	}
+	pak0.mount(FS, '/etl/etmain', 'pak0.pk3');
+	// run before the renderer starts, which is when some of its settings count
+	write('/etl/legacy/etjs_defaults.cfg', config);
+	write('/home/legacy/profiles/defaultprofile.dat', 'viewer');
+	if (hud) {
+		write(`/home/legacy/profiles/viewer/huds/hud_v${Number(hud.version)}.dat`, hud.text);
+	}
+
+	const [width, height] = pixels(canvas);
+	const settings = {
+		ttycon: 0,
+		fs_basepath: '/etl',
+		fs_homepath: '/home',
+		fs_game: 'legacy',
+		com_recommendedSet: 0,
+		com_introplayed: 1,
+		com_motd: 0,
+		com_hunkMegs: 256,
+		net_enabled: 0,
+		cl_allowDownload: 0,
+		sv_pure: 0,
+		sv_etltv_delay: 0,
+		sv_userInfoFloodProtect: 0,
+		cg_autoAction: 0,
+		r_mode: -1,
+		r_customwidth: width,
+		r_customheight: height,
+		r_fullscreen: 0,
+		r_allowResize: 0,
+		r_ext_multisample: 0,
+		r_fbo: 0,
+		s_sdlDevSamps: sound.samples,
+		s_mixahead: 0.1,
+	};
+
+	let closed = false;
+	Module.etjsMouse = { x: 0, y: 0 };
+	Module.etjsOnLeave = (reason) => {
+		if (!closed) {
+			closed = true;
+			Module._Sys_EmscriptenPause(1);
+			sound.close();
+			setTimeout(() => onError(new ViewerError('engine', reason.replace(/\^./g, '').trim() || 'Playback stopped.')), 0);
+		}
+	};
+	Module._Sys_EmscriptenPageInput();
+	Module._Viewer_Pause(paused ? 1 : 0);
+	Module.callMain([...Object.entries(settings).flatMap(([name, value]) => ['+set', name, String(value)]), '+tv', 'demo', 'recording']);
+
+	const command = (text) => {
+		const pointer = Module.stringToNewUTF8(text);
+		Module._Sys_EmscriptenCommand(pointer);
+		Module._free(pointer);
+	};
+	const state = () => JSON.parse(Module.UTF8ToString(Module._Viewer_State()));
+	const input = createConsole(canvas, Module, () => camera.stop());
+	const camera = createCamera(canvas, Module, command);
+
+	let timer = 0;
+	const resize = () => {
+		clearTimeout(timer);
+		timer = setTimeout(() => !closed && Module._Sys_EmscriptenResize(...pixels(canvas)), 300);
+	};
+	const observer = new ResizeObserver(resize);
+	observer.observe(canvas);
+
+	const setPaused = (on) => {
+		Module._Viewer_Pause(on ? 1 : 0);
+		sound.setQuiet(on);
+	};
+	return {
+		/** { active, time, length, slot, wanted, paused, ended, speed, console }, times in ms from the start. */
+		state,
+		/** [{ slot, team, name }], names with their colour codes; team is 'axis', 'allies' or 'spectator'. */
+		players: () => Module.UTF8ToString(Module._Viewer_Players()).split('\n').filter(Boolean).map((line) => {
+			const [, slot, team, name] = line.match(/^(\d+) (\d+) (.*)$/);
+			return { slot: Number(slot), team: { 1: 'axis', 2: 'allies' }[team] ?? 'spectator', name };
+		}),
+		play: () => setPaused(false),
+		pause: () => setPaused(true),
+		seek: (ms) => Module._Viewer_Seek(Math.round(ms)),
+		setSpeed: (speed) => Module._Viewer_Speed(speed),
+		setVolume: sound.setVolume,
+		follow(slot) {
+			camera.release();
+			Module._Viewer_Follow(slot);
+		},
+		/** Fly from where the view is. Call it from a click or key: it takes the mouse until Esc. */
+		freeCamera() {
+			Module._Viewer_Follow(-1);
+			camera.capture();
+		},
+		/** The game's console, for cvars such as sensitivity. Its key works by itself. */
+		toggleConsole() {
+			camera.stop();
+			Module._Viewer_ToggleConsole();
+		},
+		/** For tests, and to record maps/*.json. */
+		debug: { command, stats: () => JSON.parse(Module.UTF8ToString(Module._Sys_EmscriptenStats())), pak0 },
+		close() {
+			closed = true;
+			observer.disconnect();
+			input.close();
+			camera.close();
+			Module._Sys_EmscriptenPause(1);
+			sound.close();
+		},
+	};
+}
+
+function pixels(canvas) {
+	const ratio = globalThis.devicePixelRatio || 1;
+	return [Math.max(640, Math.floor(canvas.clientWidth * ratio)), Math.max(480, Math.floor(canvas.clientHeight * ratio))];
+}
+
+/** Browser keys by the names bind uses. The others are named by what they type. */
+const KEYS = {
+	Tab: 'TAB', Enter: 'ENTER', Escape: 'ESCAPE', Space: 'SPACE', Backspace: 'BACKSPACE', CapsLock: 'CAPSLOCK',
+	ArrowUp: 'UPARROW', ArrowDown: 'DOWNARROW', ArrowLeft: 'LEFTARROW', ArrowRight: 'RIGHTARROW',
+	Insert: 'INS', Delete: 'DEL', PageUp: 'PGUP', PageDown: 'PGDN', Home: 'HOME', End: 'END', Pause: 'PAUSE',
+	ShiftLeft: 'LEFTSHIFT', ShiftRight: 'RIGHTSHIFT', ControlLeft: 'LEFTCTRL', ControlRight: 'RIGHTCTRL', AltLeft: 'LEFTALT', AltRight: 'RIGHTALT',
+	Numpad0: 'KP_INS', Numpad1: 'KP_END', Numpad2: 'KP_DOWNARROW', Numpad3: 'KP_PGDN', Numpad4: 'KP_LEFTARROW', Numpad5: 'KP_5', Numpad6: 'KP_RIGHTARROW',
+	Numpad7: 'KP_HOME', Numpad8: 'KP_UPARROW', Numpad9: 'KP_PGUP', NumpadEnter: 'KP_ENTER', NumpadDecimal: 'KP_DEL', NumpadDivide: 'KP_SLASH',
+	NumpadSubtract: 'KP_MINUS', NumpadAdd: 'KP_PLUS', NumpadMultiply: 'KP_STAR',
+	Backquote: '`', // where the console key is, whatever the layout types there
+};
+const BUTTONS = { 1: 'MOUSE3', 3: 'MOUSE4', 4: 'MOUSE5' };
+
+/** Opens the game's console on its key, and gives it the keyboard while it is open. */
+function createConsole(canvas, Module, onKey) {
+	const send = (name, down, character = 0) => {
+		const pointer = Module.stringToNewUTF8(name);
+		const taken = Module._Viewer_Key(pointer, down ? 1 : 0, character);
+		Module._free(pointer);
+		return Boolean(taken);
+	};
+	const isOpen = () => send('', false);
+	const take = (event) => {
+		event.preventDefault();
+		event.stopImmediatePropagation(); // the page and the free camera
+	};
+	const typed = (event) => (event.key.length === 1 && (!event.ctrlKey || event.getModifierState('AltGraph')) && !event.metaKey ? event.key.codePointAt(0) : 0);
+	const nameOf = (event) => KEYS[event.code] ?? (/^F\d+$/.test(event.code) ? event.code : event.key.length === 1 ? event.key.toLowerCase() : '');
+
+	const listeners = new AbortController();
+	const on = (target, type, listener) => target.addEventListener(type, listener, { signal: listeners.signal, capture: true, passive: false });
+	on(window, 'keydown', (event) => {
+		if (event.target.matches?.('input:not([type=range]), textarea, [contenteditable]')) {
+			return;
+		}
+		if ((event.ctrlKey || event.metaKey) && event.key.length === 1 && !typed(event)) {
+			if (isOpen()) {
+				event.stopImmediatePropagation(); // the browser's own: copy, paste, reload
+			}
+			return;
+		}
+		if (event.repeat && event.code === 'Backquote') {
+			take(event);
+		} else if (send(nameOf(event), true, event.key === 'Backspace' ? 8 : typed(event))) {
+			onKey();
+			take(event);
+		}
+	});
+	on(window, 'keyup', (event) => send(nameOf(event), false));
+	on(canvas, 'mousedown', (event) => BUTTONS[event.button] && send(BUTTONS[event.button], true) && take(event));
+	on(canvas, 'mouseup', (event) => BUTTONS[event.button] && send(BUTTONS[event.button], false));
+	on(canvas, 'wheel', (event) => {
+		const name = event.deltaY < 0 ? 'MWHEELUP' : 'MWHEELDOWN';
+		if (event.deltaY && isOpen()) {
+			send(name, true);
+			send(name, false);
+			take(event);
+		}
+	});
+	on(window, 'paste', (event) => {
+		if (isOpen()) {
+			[...event.clipboardData.getData('text').split('\n')[0].slice(0, 200)].forEach((c) => send('', true, c.codePointAt(0)));
+			take(event);
+		}
+	});
+	return { close: () => listeners.abort() };
+}
+
+const FLY = {
+	KeyW: 'forward', KeyS: 'back', KeyA: 'moveleft', KeyD: 'moveright', Space: 'moveup', KeyC: 'movedown', ShiftLeft: 'sprint',
+	ArrowUp: 'forward', ArrowDown: 'back', ArrowLeft: 'moveleft', ArrowRight: 'moveright',
+};
+
+/** Mouse and keys for the free camera, only while the browser has given us the mouse. */
+function createCamera(canvas, Module, command) {
+	const held = new Set();
+	const has = () => document.pointerLockElement === canvas;
+	const letGo = () => {
+		held.forEach((action) => command(`-${action}`));
+		held.clear();
+	};
+	const listeners = new AbortController();
+	const on = (target, type, listener) => target.addEventListener(type, listener, { signal: listeners.signal, capture: true });
+	on(document, 'pointerlockchange', () => has() || letGo());
+	on(window, 'blur', letGo);
+	on(document, 'mousemove', (event) => {
+		if (has()) {
+			Module.etjsMouse.x += event.movementX;
+			Module.etjsMouse.y += event.movementY;
+		}
+	});
+	on(window, 'keydown', (event) => {
+		const action = FLY[event.code];
+		if (has() && action) {
+			event.preventDefault();
+			event.stopPropagation(); // Space and the arrows mean something else on the page
+			if (!held.has(action)) {
+				held.add(action);
+				command(`+${action}`);
+			}
+		}
+	});
+	on(window, 'keyup', (event) => {
+		const action = FLY[event.code];
+		if (action && held.delete(action)) {
+			command(`-${action}`);
+		}
+	});
+	return {
+		stop: letGo,
+		capture: () => Promise.resolve(canvas.requestPointerLock()).catch(() => {}),
+		release: () => has() && document.exitPointerLock(),
+		close() {
+			letGo();
+			listeners.abort();
+			if (has()) {
+				document.exitPointerLock();
+			}
+		},
+	};
+}

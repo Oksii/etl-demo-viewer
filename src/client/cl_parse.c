@@ -688,6 +688,14 @@ void CL_SystemInfoChanged(void)
 			cl_optimizedPatchServer = Q_atoi(value) ? qtrue : qfalse;
 		}
 
+#ifdef __EMSCRIPTEN__
+		// a recording holds its server's: the viewer sets the speed
+		if (!Q_stricmp(key, "timescale"))
+		{
+			continue;
+		}
+#endif
+
 		// ehw!
 		if (!Q_stricmp(key, "fs_game"))
 		{

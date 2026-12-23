@@ -1138,6 +1138,13 @@ static qboolean GLimp_StartDriverAndSetMode(glconfig_t *glConfig, int mode, qboo
 		SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "system");
 #endif
 
+#ifdef __EMSCRIPTEN__
+		if (IN_PageHasInput())
+		{
+			// an element that is not there: SDL would keep every key from the page
+			SDL_SetHint(SDL_HINT_EMSCRIPTEN_KEYBOARD_ELEMENT, "#etl-no-keyboard");
+		}
+#endif
 		if (SDL_Init(SDL_INIT_VIDEO) < 0)
 		{
 			Com_Printf("SDL_Init(SDL_INIT_VIDEO) FAILED (%s)\n", SDL_GetError());

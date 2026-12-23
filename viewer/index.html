@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<title>ETL recording viewer</title>
+<style>
+html, body { height: 100%; margin: 0; background: #14161a; color: #e6e6e6; font: 14px system-ui, sans-serif }
+body { display: grid; grid-template-rows: 1fr auto; overflow: hidden }
+canvas { display: block; width: 100%; height: 100%; min-height: 0; outline: none }
+#stage { position: relative; min-height: 0 }
+#message { position: absolute; inset: 0; margin: auto; width: fit-content; height: fit-content; max-width: 40rem; padding: 1rem 1.25rem; background: #14161aee; border-radius: 6px; text-align: center }
+#message:empty { display: none }
+#hint { position: absolute; top: 12px; left: 50%; translate: -50%; padding: 6px 12px; background: #14161acc; border-radius: 6px }
+#hint[hidden] { display: none }
+#bar { display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: #1d2026 }
+#bar [name=time] { flex: 1; min-width: 6rem }
+#bar [name=volume] { width: 6rem }
+button, select { font: inherit; padding: 4px 10px; background: #2b2f37; color: inherit; border: 1px solid #434955; border-radius: 4px }
+output { font-variant-numeric: tabular-nums; white-space: nowrap }
+</style>
+<div id="stage">
+	<canvas id="canvas"></canvas>
+	<div id="message"></div>
+	<div id="hint" hidden>WASD or arrows to fly, Space up, C down, Shift faster. Esc gives the mouse back. ` opens the console.</div>
+</div>
+<form id="bar" onsubmit="return false">
+	<button type="button" name="play">Pause</button>
+	<output name="clock">0:00</output>
+	<input type="range" name="time" min="0" max="1" value="0" aria-label="Time">
+	<select name="speed" aria-label="Speed">
+		<option value="0.25">0.25x</option><option value="0.5">0.5x</option><option value="1" selected>1x</option>
+		<option value="2">2x</option><option value="4">4x</option><option value="8">8x</option>
+	</select>
+	<select name="player" aria-label="Player"></select>
+	<button type="button" name="camera">Free camera</button>
+	<label>Volume <input type="range" name="volume" min="0" max="1" step="0.01"></label>
+	<button type="button" name="full">Full screen</button>
+</form>
+<script type="module" src="page.js"></script>
+</html>

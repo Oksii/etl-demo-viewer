@@ -41,6 +41,9 @@
 // Input subsystem
 void IN_Init(void);
 void IN_Frame(void);
+#ifdef __EMSCRIPTEN__
+qboolean IN_PageHasInput(void);
+#endif
 void IN_Shutdown(void);
 void IN_Restart(void);
 

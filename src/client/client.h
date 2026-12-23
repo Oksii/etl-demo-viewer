@@ -796,6 +796,11 @@ void CIN_UploadCinematic(int handle);
 void CIN_CloseAllVideos(void);
 
 void CIN_Init(void);
+
+#ifdef __EMSCRIPTEN__
+// cl_viewer.c
+void CL_ViewerFrame(void);
+#endif
 void CIN_Shutdown(void);
 
 cinematic_t *CIN_GetCinematicByHandle(cinHandle_t handle);

@@ -1,0 +1,122 @@
+// A plain page to try the viewer with. gibhub has its own.
+// ?recording=<url>&map=<name>[&config=<url>][&hud=<url>&hudVersion=9][&paks=<url>&maps=<url>]
+
+import { createViewer, LICENSE_URL } from './viewer.js';
+
+const query = new URLSearchParams(location.search);
+const canvas = document.getElementById('canvas');
+const message = document.getElementById('message');
+const hint = document.getElementById('hint');
+const bar = document.getElementById('bar').elements;
+const text = async (url) => (await fetch(url)).text();
+const clock = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
+
+async function acceptLicense() {
+	if (localStorage.etlLicense === 'accepted') {
+		return;
+	}
+	message.innerHTML = '<p>The viewer uses the original game files of Wolfenstein: Enemy Territory, free under id Software’s licence.</p><p><a target="_blank">Read the licence</a></p><button>Accept and watch</button>';
+	message.querySelector('a').href = LICENSE_URL;
+	await new Promise((resolve) => message.querySelector('button').addEventListener('click', resolve, { once: true }));
+	localStorage.etlLicense = 'accepted';
+}
+
+try {
+	bar.volume.value = localStorage.etlVolume ?? 0.5;
+	await acceptLicense();
+	message.textContent = 'Loading';
+	const viewer = await createViewer({
+		canvas,
+		recording: query.get('recording'),
+		map: query.get('map'),
+		licenseAccepted: true,
+		config: query.has('config') ? await text(query.get('config')) : '',
+		hud: query.has('hud') ? { version: query.get('hudVersion') ?? 9, text: await text(query.get('hud')) } : null,
+		volume: Number(bar.volume.value),
+		paksUrl: query.get('paks') ?? undefined,
+		mapsUrl: query.get('maps') ?? undefined,
+		onProgress: (loaded, total) => {
+			message.textContent = `Downloading: ${Math.round(loaded / 1e6)} of ${Math.round(total / 1e6)} MB`;
+		},
+		onError: (error) => { message.textContent = error.message; },
+		onLog: (line) => console.log(line),
+	});
+	window.viewer = viewer;
+	control(viewer);
+} catch (error) {
+	message.textContent = error.message;
+	throw error;
+}
+
+function control(viewer) {
+	let dragging = false;
+	let list = '';
+	let target = null; // a jump under way
+	const seek = (ms) => {
+		target = Math.max(0, ms);
+		viewer.seek(target);
+	};
+	const toggle = () => {
+		if (viewer.state().paused) {
+			viewer.play();
+		} else {
+			viewer.pause();
+		}
+	};
+	bar.play.onclick = toggle;
+	bar.time.oninput = () => { dragging = true; bar.clock.value = clock(bar.time.value); };
+	bar.time.onchange = () => { dragging = false; seek(Number(bar.time.value)); };
+	bar.speed.onchange = () => viewer.setSpeed(Number(bar.speed.value));
+	bar.volume.oninput = () => { viewer.setVolume(Number(bar.volume.value)); localStorage.etlVolume = bar.volume.value; };
+	bar.player.onchange = () => { viewer.follow(Number(bar.player.value)); bar.player.blur(); };
+	bar.camera.onclick = () => viewer.freeCamera();
+	bar.full.onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen());
+	document.addEventListener('pointerlockchange', () => { hint.hidden = !document.pointerLockElement; });
+	canvas.addEventListener('click', () => {
+		if (viewer.state().wanted < 0) {
+			viewer.freeCamera();
+		} else {
+			toggle();
+		}
+	});
+	addEventListener('keydown', (event) => {
+		const state = viewer.state();
+		if (event.target.matches('select') || event.ctrlKey || event.altKey || event.metaKey) {
+			return;
+		}
+		const action = {
+			Space: toggle,
+			ArrowLeft: () => seek((target ?? state.time) - 10_000),
+			ArrowRight: () => seek((target ?? state.time) + 10_000),
+		}[event.code];
+		if (action) {
+			event.preventDefault();
+			action();
+		}
+	});
+
+	const refresh = () => {
+		const state = viewer.state();
+		if (state.active) {
+			message.textContent = '';
+			target = null;
+			bar.time.max = state.length;
+			if (!dragging) {
+				bar.time.value = state.time;
+				bar.clock.value = `${clock(state.time)} / ${clock(state.length)}`;
+			}
+			const players = viewer.players().filter(({ team }) => team !== 'spectator');
+			const now = JSON.stringify(players);
+			if (now !== list) {
+				list = now;
+				bar.player.replaceChildren(new Option('Follow a player', '-1'), ...players.map(({ slot, team, name }) => new Option(`${team === 'axis' ? 'Axis' : 'Allies'}: ${name.replace(/\^./g, '')}`, slot)));
+			}
+			if (document.activeElement !== bar.player) {
+				bar.player.value = state.wanted;
+			}
+		}
+		bar.play.textContent = state.paused || state.ended ? 'Play' : 'Pause';
+		requestAnimationFrame(refresh);
+	};
+	refresh();
+}

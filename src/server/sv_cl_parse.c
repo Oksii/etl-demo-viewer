@@ -425,6 +425,65 @@ void SV_CL_ParseCommandString(msg_t *msg)
 }
 
 /**
+ * @brief Copies a snapshot without the player states nobody has: all 64 make
+ * up most of its size, and a jump copies tens of thousands of snapshots
+ * @param[out] to
+ * @param[in] from
+ */
+static void SV_CL_CopySnapshot(svclSnapshot_t *to, const svclSnapshot_t *from)
+{
+	int i;
+
+	Com_Memcpy(to, from, offsetof(svclSnapshot_t, playerstates));
+	for (i = 0; i < MAX_CLIENTS; i++)
+	{
+		if (from->playerstates[i].valid)
+		{
+			to->playerstates[i] = from->playerstates[i];
+		}
+		else
+		{
+			to->playerstates[i].valid = qfalse;
+		}
+	}
+}
+
+/**
+ * @brief Puts the entities of the current snapshot in the world, after a jump
+ * that left them out
+ */
+void SV_CL_LinkSnapshotEntities(void)
+{
+	int i;
+
+	for (i = 0; i < MAX_GENTITIES - 1; i++)
+	{
+		if (SV_GentityNum(i)->r.linked)
+		{
+			SV_UnlinkEntity(SV_GentityNum(i));
+		}
+	}
+
+	sv.num_entities = 0;
+	for (i = 0; i < svcl.snap.numEntities; i++)
+	{
+		int            index  = (svcl.snap.parseEntitiesNum + i) & (MAX_PARSE_ENTITIES - 1);
+		int            number = svcl.parseEntities[index].number;
+		sharedEntity_t *gEnt  = SV_GentityNum(number);
+
+		gEnt->s = svcl.parseEntities[index];
+		gEnt->r = svcl.parseEntitiesShared[index];
+		if (number < MAX_CLIENTS)
+		{
+			gEnt->r.contents = CONTENTS_BODY;
+			gEnt->r.ownerNum = ENTITYNUM_NONE;
+		}
+		SV_LinkEntity(gEnt);
+		sv.num_entities = number + 1;
+	}
+}
+
+/**
  * @brief SV_CL_ParseBinaryMessage
  * @param[in] msg
  */
@@ -472,7 +531,7 @@ void SV_CL_DeltaEntity(msg_t *msg, svclSnapshot_t *frame, int newnum, entityStat
 		MSG_ETTV_ReadDeltaEntityShared(msg, oldShared, stateShared);
 	}
 
-	if (svcls.TVServer && sv.gentities)
+	if (svcls.TVServer && sv.gentities && !svclc.demo.skipping)
 	{
 		gEnt = SV_GentityNum(newnum);
 
@@ -688,7 +747,11 @@ void SV_CL_ParseSnapshot(msg_t *msg)
 
 	// read in the new snapshot to a temporary buffer
 	// we will only copy to cl.snap if it is valid
-	Com_Memset(&newSnap, 0, sizeof(newSnap));
+	Com_Memset(&newSnap, 0, offsetof(svclSnapshot_t, playerstates));
+	for (len = 0; len < MAX_CLIENTS; len++)
+	{
+		newSnap.playerstates[len].valid = qfalse;
+	}
 
 	// we will have read any new server commands in this
 	// message before we got to svc_snapshot
@@ -812,10 +875,10 @@ void SV_CL_ParseSnapshot(msg_t *msg)
 	}
 
 	// copy to the current good spot
-	svcl.snap = newSnap;
+	SV_CL_CopySnapshot(&svcl.snap, &newSnap);
 
 	// save the frame off in the backup array for later delta comparisons
-	svcl.snapshots[svcl.snap.messageNum & PACKET_MASK] = svcl.snap;
+	SV_CL_CopySnapshot(&svcl.snapshots[svcl.snap.messageNum & PACKET_MASK], &svcl.snap);
 
 	if (sv_etltv_shownet->integer == 3)
 	{
@@ -879,7 +942,7 @@ void SV_CL_ParsePlayerstates(msg_t *msg)
 		frame->playerstates[clientNum].valid = qtrue;
 	}
 
-	svcl.snap = *frame;
+	SV_CL_CopySnapshot(&svcl.snap, frame);
 
 	// clear the valid flags of any snapshots between the last
 	// received and this one, so if there was a dropped packet
@@ -1112,7 +1175,7 @@ void SV_CL_ParseServerMessage(msg_t *msg, int headerBytes)
 
 	SV_CL_ParseBinaryMessage(msg);
 
-	if (svcls.TVServer)
+	if (svcls.TVServer && !svclc.demo.skipping)
 	{
 		SV_CL_RunFrame();
 	}

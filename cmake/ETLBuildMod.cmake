@@ -117,7 +117,7 @@ endif()
 #
 # tvgame
 #
-if(BUILD_SERVER_MOD)
+if(BUILD_SERVER_MOD OR (EMSCRIPTEN AND BUILD_CLIENT_MOD))
 	add_library(tvgame MODULE ${TVGAME_SRC})
 	target_link_libraries(tvgame tvgame_libraries mod_libraries)
 	etl_enforce_linux_mod_no_undefined(tvgame)

@@ -886,7 +886,11 @@ void Console_Key(int key)
 
 #if SLASH_COMMAND
 		// if not in the game explicitly prepend a slash if needed
-		if (cls.state != CA_ACTIVE && g_consoleField.buffer[0] != '\\'
+		if (
+#ifndef __EMSCRIPTEN__ // a recording has nobody to chat with
+			cls.state != CA_ACTIVE &&
+#endif
+			g_consoleField.buffer[0] != '\\'
 		    && g_consoleField.buffer[0] != '/')
 		{
 			char temp[MAX_STRING_CHARS];

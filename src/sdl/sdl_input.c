@@ -262,7 +262,7 @@ static void IN_PrintKey(const SDL_Keysym *keysym, keyNum_t key, qboolean down)
  * @param[in] character
  * @return
  */
-static qboolean IN_IsConsoleKey(keyNum_t key, int character)
+qboolean IN_IsConsoleKey(keyNum_t key, int character)
 {
 	typedef struct consoleKey_s
 	{
@@ -623,6 +623,26 @@ static keyNum_t IN_TranslateSDLToQ3Key(SDL_Keysym *keysym, qboolean down)
 
 #ifdef __EMSCRIPTEN__
 static qboolean touchInput = qfalse;
+static qboolean pageInput  = qfalse;
+
+/**
+ * @brief The page handles the keyboard and the mouse itself, and sends what
+ * the game should know: commands, and Module.etjsMouse for the free camera.
+ * Called before the engine starts.
+ */
+EMSCRIPTEN_KEEPALIVE void Sys_EmscriptenPageInput(void)
+{
+	pageInput = touchInput = qtrue;
+}
+
+/**
+ * @brief IN_PageHasInput
+ * @return qtrue if the page handles the input
+ */
+qboolean IN_PageHasInput(void)
+{
+	return pageInput;
+}
 
 /**
  * @brief Movement of the mouse (or a finger) since the last frame, from the page.
@@ -1585,6 +1605,12 @@ static void IN_ProcessEvents(void)
 
 	while (SDL_PollEvent(&e))
 	{
+#ifdef __EMSCRIPTEN__
+		if (pageInput && e.type >= SDL_KEYDOWN && e.type < SDL_CLIPBOARDUPDATE)
+		{
+			continue;
+		}
+#endif
 		switch (e.type)
 		{
 		case SDL_KEYDOWN:
