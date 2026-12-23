@@ -95,10 +95,14 @@ async function play(recording) {
 	await page.keyboard.down('Space');
 	await wait(500);
 	await page.keyboard.up('Space');
-	const { origin, wanted } = await state();
+	const { origin, wanted, angles } = await state();
+	await page.evaluate(() => { for (let i = 0; i < 10; i++) document.dispatchEvent(new MouseEvent('mousemove', { movementX: 20 })); });
+	await wait(200);
+	const turned = Math.abs((await state()).angles[1] - angles[1]);
 	await shot('camera');
 	await page.click('#canvas');
 	await wait(300);
+	check('the mouse turns the free camera', Math.min(turned, 360 - turned) > 5, turned.toFixed(1));
 	check('free camera, and a click goes back', wanted === -1 && Math.hypot(...origin.map((v, i) => v - from[i])) > 20 && (await state()).wanted === player);
 
 	await page.evaluate((ms) => viewer.seek(ms), length + 60000);

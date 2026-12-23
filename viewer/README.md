@@ -33,7 +33,7 @@ const viewer = await createViewer({ canvas, recording: '/demo.tv_84', map: 'supp
 | `map` | its name, the recording's own if not given. The pak comes from `mapsUrl` by the name the recording gives it (`et_brewdog` is in `et_brewdog_b7.pk3`), or by the map's if it gives none |
 | `licenseAccepted` | `true` once the visitor accepted id's licence (`LICENSE_URL`). Nothing is downloaded before |
 | `config` | text of a config, run before the renderer starts |
-| `hud` | text of a `hud_v<version>.dat`. `cg_shoutcasterHud` in the config picks one from it |
+| `hud` | text of a `hud_v<version>.dat`. `cg_shoutcasterHud` in the config picks one from it, `cg_altHud` for a player's demo |
 | `teams` | the match's two: `[{ name, score, slots }]`, `slots` being their players' in the recording. The HUD shows them on the side they play; without, it says Axis and Allies |
 | `volume` | 0 to 1, 0.5 if not given |
 | `paused` | start paused |
@@ -54,6 +54,7 @@ It rejects with a `ViewerError`, whose `reason` is `license`, `webgl`, `recordin
 | `seek(ms)` | kept within the recording. The player in view and the pause stay |
 | `setSpeed(speed)` | 0.1 to 16 |
 | `setVolume(volume)` | 0 to 1 |
+| `setHud(name)` | for a player's demo: one of the `hud` file's, or `0` for the game's. The page's to keep |
 | `follow(slot)` | |
 | `freeCamera()` | from where the view is. Call it from a click or key: it takes the mouse, until Esc |
 | `toggleConsole()` | the game's console |

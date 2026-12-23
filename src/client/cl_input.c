@@ -854,6 +854,10 @@ static ID_INLINE void CL_MouseEventScale(int dx, int dy, float *mdx, float *mdy)
 	mouseBuffer[1]  = modff(mouseBuffer[1], mdy);
 }
 
+#ifdef __EMSCRIPTEN__
+extern qboolean IN_PageHasInput(void);
+#endif
+
 /**
  * @brief CL_MouseEvent
  * @param[in] dx
@@ -863,6 +867,16 @@ static ID_INLINE void CL_MouseEventScale(int dx, int dy, float *mdx, float *mdy)
 void CL_MouseEvent(int dx, int dy, int time)
 {
 	float mdx, mdy;
+
+#ifdef __EMSCRIPTEN__
+	if (IN_PageHasInput())
+	{
+		// for the free camera: a player's demo gives the mouse to the game's own demo controls
+		cl.mouseDx[cl.mouseIndex] += dx;
+		cl.mouseDy[cl.mouseIndex] += dy;
+		return;
+	}
+#endif
 
 	if (cls.keyCatchers & KEYCATCH_UI)
 	{

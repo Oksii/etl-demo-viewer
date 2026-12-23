@@ -253,7 +253,7 @@ export async function createViewer({
 	};
 
 	// run before the renderer starts, which is when some of its settings count
-	const memory = createMemory([...Object.keys(settings), ...TEAM_CVARS]);
+	const memory = createMemory([...Object.keys(settings), ...TEAM_CVARS, 'cg_altHud']);
 	write('/etl/legacy/etjs_defaults.cfg', `${config}\n${memory.config()}\n`);
 	memory.restore(FS);
 
@@ -384,6 +384,8 @@ export async function createViewer({
 		},
 		setSpeed: (speed) => Module._Viewer_Speed(speed),
 		setVolume: sound.setVolume,
+		/** One of the hud file's by its name, or one of the game's by its number. Not the shoutcaster's. */
+		setHud: (name) => command(`cg_altHud "${name.replaceAll('"', '')}"`),
 		follow,
 		/** Fly from where the view is. Call it from a click or key: it takes the mouse until Esc. */
 		freeCamera,
@@ -410,11 +412,12 @@ export async function createViewer({
 
 /** Loading a map holds the page: let it show what it has to say first. */
 const painted = () => new Promise((resolve) => {
-	const timer = setTimeout(resolve, 200); // a hidden tab draws nothing
-	requestAnimationFrame(() => setTimeout(() => {
+	const timer = setTimeout(resolve, document.hidden ? 200 : 2000); // a hidden tab draws nothing
+	// the second picture: the page may take one to put it there
+	requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => {
 		clearTimeout(timer);
 		resolve();
-	}, 0));
+	}, 0)));
 });
 
 function pixels(canvas) {
