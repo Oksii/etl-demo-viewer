@@ -661,12 +661,6 @@ static void PresentScene(void)
 		glDisable(GL_SCISSOR_TEST);
 		glBlitFramebuffer(0, 0, wgl.sceneWidth, wgl.sceneHeight, 0, 0, wgl.sceneWidth, wgl.sceneHeight, GL_COLOR_BUFFER_BIT, GL_NEAREST);
 	}
-	{
-		// nobody reads the depth any more: phones needn't write it to memory
-		static const GLenum depth = GL_DEPTH_STENCIL_ATTACHMENT;
-
-		glInvalidateFramebuffer(GL_FRAMEBUFFER, 1, &depth);
-	}
 	glBindFramebuffer(GL_FRAMEBUFFER, 0);
 	wgl.boundFbo = 0;
 

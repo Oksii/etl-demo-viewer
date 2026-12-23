@@ -22,6 +22,12 @@ const START = 256 * 1024;
 // the free 2003 release and its last patch: these never change
 const PAK0_SIZE = 228138631;
 const PAK0_MAPS = ['battery', 'fueldump', 'goldrush', 'oasis', 'radar', 'railgun'];
+/**
+ * Maps that leave out textures of theirs, and another map's pak that has them.
+ * Players rarely notice: they have that one too. Not worth it for a big pak:
+ * etl_frostbite's drums and etl_adlernest's trim would take 24 MB or more.
+ */
+const FILLED_BY = { decay_sw: 'bremen_b3' };
 const NAME = /^[\w.+-]+$/;
 
 export class ViewerError extends Error {
@@ -148,11 +154,14 @@ export async function createViewer({
 	const mapPaks = async ({ map, paks }) => {
 		const all = paks.split(' ');
 		const names = all[0] ? all.filter((name) => /^etmain\/[\w.+-]+$/.test(name) && !/\/pak[012]$/.test(name)).map((name) => name.slice(7)) : [map];
-		const found = await Promise.allSettled(names.map((name) => pak(`${mapsUrl}${name}.pk3`, 'map', false).then((bytes) => [`etmain/${name}.pk3`, bytes])));
+		const get = (name, as = name) => pak(`${mapsUrl}${name}.pk3`, 'map', false).then((bytes) => [`etmain/${as}.pk3`, bytes]);
+		const filler = FILLED_BY[map] && get(FILLED_BY[map], '0_filler').catch(() => null); // by that name every other pak goes before it
+		const found = await Promise.allSettled(names.map((name) => get(name)));
 		if (names.length && !found.some((f) => f.value) && !PAK0_MAPS.includes(map)) {
 			throw found[0].reason;
 		}
-		return found.flatMap((f) => (f.value ? [f.value] : [])); // one that is missing may be some server's extra
+		// one that is missing may be some server's extra
+		return [...found.flatMap((f) => (f.value ? [f.value] : [])), await filler].filter(Boolean);
 	};
 	const own = (file) => download(new URL(file, import.meta.url).href, 'engine');
 	const list = async (name) => (await fetch(new URL(`${name}.json`, import.meta.url)).catch(() => null))?.json().catch(() => null);

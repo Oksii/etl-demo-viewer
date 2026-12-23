@@ -85,6 +85,9 @@ several players and take `viewer.debug.pak0.used()`. Everything but the recordin
 IndexedDB. The paks are served as they were released, never changed or repacked: the licence
 asks for that.
 
+A few maps leave out textures that players have from other maps. For those the viewer loads one
+of these too, below everything else (`FILLED_BY` in `viewer.js`).
+
 ## Command maps
 
 `levelshots.py <pk3> <folder>` splits a pak of command maps (`levelshots/<map>_cc.tga`) into one
