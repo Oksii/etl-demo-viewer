@@ -60,8 +60,8 @@ export async function createViewer({
 	const onBytes = (bytes) => onLoading('download', (loaded += bytes), total);
 	const onSize = (bytes) => onLoading('download', loaded, (total += bytes));
 
-	const download = async (url, reason, options) => {
-		const response = await fetch(url, options).catch(() => null);
+	const download = async (url, reason) => {
+		const response = await fetch(url).catch(() => null);
 		if (!response?.ok) {
 			throw new ViewerError(reason, `${url}: ${response ? `HTTP ${response.status}` : 'no answer'}`);
 		}
@@ -92,15 +92,16 @@ export async function createViewer({
 		save([[url, { tag, bytes: bytes.slice() }]]); // the engine takes the other over
 		return bytes;
 	};
-	const own = (file) => download(new URL(file, import.meta.url).href, 'engine', { cache: 'no-cache' });
+	const own = (file) => download(new URL(file, import.meta.url).href, 'engine');
 	const list = async (name) => (await fetch(new URL(`${name}.json`, import.meta.url)).catch(() => null))?.json().catch(() => null);
 	const blocks = async () => (await list(`maps/${map}`)) ?? (await list('maps/common')) ?? [];
 	/** A better picture of the map for the radar, where there is one. */
 	const levelshots = async () => {
 		const maps = await list('levelshots/index');
-		return maps?.includes(map) ? [['etmain/zzz_levelshots.pk3', await pak(new URL(`levelshots/${map}.pk3`, import.meta.url).href, 'engine', false)]] : [];
+		return maps?.includes(map) ? [['etmain/zzz_levelshots.pk3', await own(`levelshots/${map}.pk3`)]] : [];
 	};
 
+	canvas.id = 'canvas'; // SDL looks it up by that
 	const { getContext } = HTMLCanvasElement.prototype;
 	canvas.getContext = function (type, attributes) {
 		return getContext.call(this, type, { ...attributes, alpha: false, antialias: false, powerPreference: 'high-performance' });

@@ -15,7 +15,7 @@ docker build -f viewer/Dockerfile -t etl-demo-viewer .
 `.github/workflows/viewer.yml` does the same on every push to `main` and pushes
 `ghcr.io/oksii/etl-demo-viewer`, tagged `latest` and `sha-<commit>`. The image holds only the
 static files. `index.html` and `page.js`, a plain page to try it with, are in local builds
-only (`pack.py` without a version).
+only (`pack.py` without a version). Serve each build from a folder of its own, for browsers to keep.
 
 ## Use
 
