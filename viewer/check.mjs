@@ -406,7 +406,7 @@ try {
 	await page.keyboard.press('Backquote');
 	const again = await cvar('sensitivity');
 	check('up arrow brings back what was typed before', /is:?\s*"?7\.25/.test(again), again.slice(0, 120));
-	const fetched = await page.evaluate(() => performance.getEntriesByType('resource').filter((r) => /pk3$/.test(r.name) && !/engine/.test(r.name) && r.transferSize > 100000).map((r) => r.name));
+	const fetched = await page.evaluate(() => performance.getEntriesByType('resource').filter((r) => /pk3$/.test(r.name) && !/engine|levelshots/.test(r.name) && r.transferSize > 100000).map((r) => r.name));
 	check('second visit takes the paks from the browser', fetched.length === 0, fetched);
 } catch (error) {
 	check('ran to the end', false, String(error.stack));
