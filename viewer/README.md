@@ -1,6 +1,7 @@
 # ETL demo viewer
 
-ET: Legacy's own client, built for the browser, playing ETLTV recordings (`.tv_84`) on a canvas.
+ET: Legacy's own client, built for the browser, playing ETLTV recordings (`.tv_84`) and
+players' own demos (`.dm_84`) on a canvas.
 It is a fork of ET: Legacy 2.86.2 with the WebAssembly port of
 [etjs](https://github.com/patryk-hd/etlegacy); what it adds is in this folder,
 `src/client/cl_viewer.c`, and the seeking in `src/server/sv_cl_demo.c`. GPLv3 like the rest.
@@ -28,8 +29,8 @@ const viewer = await createViewer({ canvas, recording: '/demo.tv_84', map: 'supp
 | Option | |
 | --- | --- |
 | `canvas` | sized by CSS; the picture follows its size |
-| `recording` | URL, or the bytes as a `Uint8Array` |
-| `map` | its name. The pak comes from `mapsUrl` by the name the recording gives it (`et_brewdog` is in `et_brewdog_b7.pk3`), or by the map's if it gives none |
+| `recording` | URL, or a `File`. Its name ends in `.tv_84` or `.dm_84`. A player's demo has to be of ET: Legacy, and shows that player and no other: `follow`, whatever the slot, goes back from the free camera |
+| `map` | its name, the recording's own if not given. The pak comes from `mapsUrl` by the name the recording gives it (`et_brewdog` is in `et_brewdog_b7.pk3`), or by the map's if it gives none |
 | `licenseAccepted` | `true` once the visitor accepted id's licence (`LICENSE_URL`). Nothing is downloaded before |
 | `config` | text of a config, run before the renderer starts |
 | `hud` | text of a `hud_v<version>.dat`. `cg_shoutcasterHud` in the config picks one from it |
@@ -37,12 +38,13 @@ const viewer = await createViewer({ canvas, recording: '/demo.tv_84', map: 'supp
 | `volume` | 0 to 1, 0.5 if not given |
 | `paused` | start paused |
 | `paksUrl`, `mapsUrl` | folders of the game's paks and of the maps, `dl.etl.lol` if not given. The server has to answer range requests and allow the page's origin |
+| `onMap(map)` | the map's name, before its download |
 | `onLoading(stage, loaded, total)` | for a loading screen. `stage` is `download`, with bytes (the total grows as sizes become known), then `map` while the map loads. Over once `state().active`. A jump loads the map again: show it from `seek` until `active` |
 | `onError(error)` | playback stopped for good |
 | `onLog(line)` | the game's console output |
 
-It rejects with a `ViewerError`, whose `reason` is `license`, `webgl`, `recording`, `map`,
-`files` or `engine`.
+It rejects with a `ViewerError`, whose `reason` is `license`, `webgl`, `recording`,
+`format` (no recording or demo of the game), `mod` (a player's demo of another mod), `map`, `files` or `engine`.
 
 | Viewer | |
 | --- | --- |
@@ -89,4 +91,5 @@ per map, which the viewer loads over the map's own. The image takes them from
 
 ## Check
 
-`BROWSER=chrome|firefox node viewer/check.mjs` clicks through the test page.
+`BROWSER=chrome|firefox node viewer/check.mjs` clicks through the test page, and
+`viewer/check-player.mjs` plays players' demos on it: `recording=<url>` for each.

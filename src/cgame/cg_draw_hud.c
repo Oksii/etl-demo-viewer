@@ -2195,6 +2195,13 @@ void CG_DrawDemoMessage(hudComponent_t *comp)
 		return;
 	}
 
+#ifdef __EMSCRIPTEN__
+	if (cg.demoPlayback)
+	{
+		return; // the web page around it says so
+	}
+#endif
+
 	// poll for score
 	if ((!lastDemoScoreTime || cg.time > lastDemoScoreTime) && !cg.demoPlayback)
 	{

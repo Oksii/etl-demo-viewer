@@ -1,5 +1,5 @@
 // A plain page to try the viewer with. gibhub has its own.
-// ?recording=<url>&map=<name>[&config=<url>][&hud=<url>][&teams=<json>][&paks=<url>&maps=<url>]
+// ?recording=<url>[&map=<name>][&config=<url>][&hud=<url>][&teams=<json>][&paks=<url>&maps=<url>]
 
 import { coloredName } from './names.js';
 import { createViewer, LICENSE_URL } from './viewer.js';
@@ -17,7 +17,7 @@ function showLoading(stage, loaded, total) {
 	const bar = loading.querySelector('progress');
 	loading.hidden = false;
 	loading.classList.toggle('jump', stage === 'jump');
-	document.getElementById('stage-name').textContent = { download: 'Downloading game files', map: `Loading ${query.get('map')}`, jump: `Going to ${clock(loaded)}` }[stage];
+	document.getElementById('stage-name').textContent = { download: 'Downloading game files', map: 'Loading the map', jump: `Going to ${clock(loaded)}` }[stage];
 	document.getElementById('amount').textContent = stage === 'download' ? `${Math.round(loaded / 1e6)} of ${Math.round(total / 1e6)} MB` : '';
 	if (stage === 'download' && total) {
 		bar.max = total;
@@ -50,7 +50,7 @@ try {
 	const viewer = await createViewer({
 		canvas,
 		recording: query.get('recording'),
-		map: query.get('map'),
+		map: query.get('map') ?? undefined,
 		licenseAccepted: true,
 		config: query.has('config') ? await text(query.get('config')) : '',
 		hud: query.has('hud') ? await text(query.get('hud')) : '',

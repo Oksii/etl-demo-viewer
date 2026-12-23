@@ -533,6 +533,7 @@ void CL_DemoCleanUp(void);
 void CL_DemoCompleted(void);
 void CL_WriteDemoMessage(msg_t *msg, int headerBytes);
 void CL_StopRecord_f(void);
+void CL_PauseDemo_f(void);
 void CL_DemoRun(void);
 void CL_DemoInit(void);
 void CL_DemoShutdown(void);

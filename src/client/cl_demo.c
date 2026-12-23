@@ -90,7 +90,7 @@ typedef struct
 	int seekPoint;
 	clientActive_t cl;
 	clientConnection_t clc;
-	clientStatic_t cls;
+	int realtime;
 	int numSnaps;
 } rewindBackups_t;
 
@@ -526,8 +526,14 @@ static void CL_RewindDemo(double wantedTime)
 
 	Com_Memcpy(&cl, &rb->cl, sizeof(clientActive_t));
 	Com_Memcpy(&clc, &rb->clc, sizeof(clientConnection_t));
-	Com_Memcpy(&cls, &rb->cls, sizeof(clientStatic_t));
-	di.Overf = 0;
+	// the rest of cls is not the demo's: the window may have another size by now
+	cls.realtime = rb->realtime;
+	di.Overf     = 0;
+
+	if (cl_freezeDemo->integer)
+	{
+		demoPauseTime = cls.realtime;
+	}
 
 	// TODO: this is a hack to set the state to something valid
 	cls.state        = CA_ACTIVE;
@@ -721,8 +727,7 @@ static void CL_ParseDemo(void)
 		r = FS_Read(&s, 4, clc.demo.file);
 		if (r != 4)
 		{
-			CL_DemoCompleted();
-			return;
+			break; // the game was closed while recording
 		}
 
 		clc.serverMessageSequence = LittleLong(s);
@@ -1386,7 +1391,13 @@ void CL_DemoRun(void)
 
 		if (cls.state == CA_ACTIVE  &&  cl.serverTime > cl.snap.serverTime)
 		{
+#ifdef __EMSCRIPTEN__
+			// a browser may draw 60 pictures a second: at one snapshot for each
+			// it could go no faster than 3x
+			if (qfalse)
+#else
 			if (com_timescale->value > 1.0f)
+#endif
 			{
 				if (startTime == cl.snap.serverTime || lastTime == cl.snap.serverTime)
 				{  // offline demo
@@ -1436,7 +1447,7 @@ void CL_ReadDemoMessage(void)
 
 	if (di.snapCount < maxRewindBackups &&
 	    ((!di.gotFirstSnap  &&  !(cls.state >= CA_CONNECTED && cls.state < CA_PRIMED))
-	     || (di.gotFirstSnap  &&  di.numSnaps % (di.snapsInDemo / maxRewindBackups) == 0)))
+	     || (di.gotFirstSnap  &&  di.numSnaps % MAX(1, di.snapsInDemo / maxRewindBackups) == 0)))
 	{
 		rewindBackups_t *rb;
 
@@ -1458,7 +1469,7 @@ void CL_ReadDemoMessage(void)
 
 			Com_Memcpy(&rb->cl, &cl, sizeof(clientActive_t));
 			Com_Memcpy(&rb->clc, &clc, sizeof(clientConnection_t));
-			Com_Memcpy(&rb->cls, &cls, sizeof(clientStatic_t));
+			rb->realtime = cls.realtime;
 		}
 		di.snapCount++;
 	}

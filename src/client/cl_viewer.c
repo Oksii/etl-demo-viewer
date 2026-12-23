@@ -30,8 +30,9 @@
  */
 /**
  * @file cl_viewer.c
- * @brief What a web page around the engine can do with a TV recording: play
- * from anywhere, pause, change speed, follow a player. Browser builds only.
+ * @brief What a web page around the engine can do with a TV recording or a
+ * player's demo: play from anywhere, pause, change speed, follow a player (in
+ * a player's demo only that one). Browser builds only.
  */
 
 #include "client.h"
@@ -83,6 +84,22 @@ static struct
 	vec3_t origin;
 	vec3_t velocity;
 } camera;
+
+/**
+ * @brief When playback starts and ends, in match time
+ */
+static void CL_ViewerTimes(int *first, int *last)
+{
+	if (clc.demo.playing)
+	{
+		*first = dpi.firstTime;
+		*last  = dpi.lastTime;
+	}
+	else
+	{
+		SV_CL_DemoTimes(first, last);
+	}
+}
 
 /**
  * @brief The game draws a scene
@@ -166,7 +183,10 @@ void CL_ViewerCamera(void)
 	VectorMA(camera.velocity, reached, wish, camera.velocity);
 	CL_ViewerFly(seconds);
 
-	SV_CL_DemoMoveViewer(camera.origin);
+	if (!clc.demo.playing)
+	{
+		SV_CL_DemoMoveViewer(camera.origin);
+	}
 	Cvar_Set("viewer_camera", va("%f %f %f %f %f", camera.origin[0], camera.origin[1], camera.origin[2],
 	                             cl.viewangles[PITCH], cl.viewangles[YAW]));
 }
@@ -195,14 +215,25 @@ void CL_ViewerFrame(void)
 		viewer.jump--;
 	}
 
-	if (!com_sv_running || !com_sv_running->integer || cls.state != CA_ACTIVE)
+	if (cls.state != CA_ACTIVE || !(clc.demo.playing || (com_sv_running && com_sv_running->integer)))
 	{
 		viewer.followedTime = cls.realtime;
 		return;
 	}
 
-	SV_CL_DemoTimes(&first, &last);
+	CL_ViewerTimes(&first, &last);
 	viewer.ended = last && cl.snap.serverTime >= last - END_MARGIN;
+
+	if (clc.demo.playing)
+	{
+		// one picture at 16x is a step of 270 ms, and reading past the end is final
+		viewer.ended = cl.snap.serverTime >= last - END_MARGIN - 2 * cls.frametime;
+		if ((viewer.paused || viewer.ended) != (cl_freezeDemo->integer != 0))
+		{
+			CL_PauseDemo_f();
+		}
+		return;
+	}
 
 	following = viewer.slot < 0 ? !(cl.snap.ps.pm_flags & PMF_FOLLOW) : ((cl.snap.ps.pm_flags & PMF_FOLLOW) && cl.snap.ps.clientNum == viewer.slot);
 	// the picture runs behind what the server sent
@@ -239,8 +270,15 @@ EMSCRIPTEN_KEEPALIVE void Viewer_Seek(int msec)
 {
 	int first, last;
 
-	SV_CL_DemoTimes(&first, &last);
-	Cbuf_AddText(va("tv seek %i\n", first + MAX(0, msec)));
+	CL_ViewerTimes(&first, &last);
+	if (clc.demo.playing)
+	{
+		Cbuf_AddText(va("seekservertime %i\n", MIN(first + MAX(0, msec), MAX(first, last - END_MARGIN))));
+	}
+	else
+	{
+		Cbuf_AddText(va("tv seek %i\n", first + MAX(0, msec)));
+	}
 	viewer.jump = 2; // the next frame runs it
 }
 
@@ -278,7 +316,8 @@ EMSCRIPTEN_KEEPALIVE void Viewer_Outside(int outside, float angle, float range)
 
 /**
  * @brief Viewer_Follow
- * @param[in] slot the player's, or -1 for the free camera, from where the view is now
+ * @param[in] slot the player's, or -1 for the free camera, from where the view is now.
+ * In a player's demo any is that player
  */
 EMSCRIPTEN_KEEPALIVE void Viewer_Follow(int slot)
 {
@@ -309,6 +348,11 @@ EMSCRIPTEN_KEEPALIVE int Viewer_Nearest(void)
 {
 	int   i, nearest = -1;
 	float distance, least = 0.f;
+
+	if (clc.demo.playing)
+	{
+		return cl.snap.ps.clientNum; // nobody else to follow
+	}
 
 	for (i = 0; cls.state == CA_ACTIVE && i < cl.snap.numEntities; i++)
 	{
@@ -387,11 +431,17 @@ EMSCRIPTEN_KEEPALIVE int Viewer_Key(const char *name, int down, int character)
 EMSCRIPTEN_KEEPALIVE const char *Viewer_State(void)
 {
 	int first, last, active = cls.state == CA_ACTIVE && !viewer.jump;
+	int slot   = active && (cl.snap.ps.pm_flags & PMF_FOLLOW) ? cl.snap.ps.clientNum : -1;
+	int wanted = viewer.slot;
 
-	SV_CL_DemoTimes(&first, &last);
+	if (clc.demo.playing)
+	{
+		slot = wanted = active && !camera.on ? cl.snap.ps.clientNum : -1;
+	}
+	CL_ViewerTimes(&first, &last);
 	return va("{\"active\":%i,\"time\":%i,\"length\":%i,\"slot\":%i,\"wanted\":%i,\"paused\":%i,\"ended\":%i,\"speed\":%f,\"console\":%i,\"origin\":[%f,%f,%f],\"angles\":[%f,%f]}",
 	          active, active ? MAX(0, cl.serverTime - first) : -1, last ? last - first : 0,
-	          active && (cl.snap.ps.pm_flags & PMF_FOLLOW) ? cl.snap.ps.clientNum : -1, viewer.slot,
+	          slot, wanted,
 	          viewer.paused, viewer.ended, com_timescale->value, Viewer_ConsoleIsOpen(),
 	          viewer.origin[0], viewer.origin[1], viewer.origin[2],
 	          AngleNormalize180(viewer.angles[PITCH]), AngleNormalize180(viewer.angles[YAW]));
@@ -421,21 +471,23 @@ EMSCRIPTEN_KEEPALIVE const char *Viewer_Players(void)
 }
 
 /**
- * @brief The paks a recording was played with, so the page can fetch the map
- * before the game starts: a pak is not always named after its map
+ * @brief A setting of the server a recording or demo is from, so the page can
+ * fetch the map before the game starts
  * @param[in] path of the recording or its first part, in the page's file system
- * @return sv_referencedPakNames: folder/name, a space between them. Empty if it doesn't say
+ * @param[in] name such as mapname, or sv_referencedPakNames: folder/name, a space between them
+ * @return empty if it doesn't say
  */
-EMSCRIPTEN_KEEPALIVE const char *Viewer_RecordingPaks(const char *path)
+EMSCRIPTEN_KEEPALIVE const char *Viewer_RecordingInfo(const char *path, const char *name)
 {
 	static byte data[MAX_MSGLEN];
-	static char paks[BIG_INFO_VALUE];
-	const char  key[] = "\\sv_referencedPakNames\\";
+	static char value[BIG_INFO_VALUE];
+	char        key[MAX_CVAR_VALUE_STRING];
 	FILE        *file = fopen(path, "rb");
 	int         header[2];
 
-	paks[0] = '\0';
-	while (file && !paks[0] && fread(header, 4, 2, file) == 2)
+	Com_sprintf(key, sizeof(key), "\\%s\\", name);
+	value[0] = '\0';
+	while (file && !value[0] && fread(header, 4, 2, file) == 2)
 	{
 		msg_t msg;
 		int   size = LittleLong(header[1]);
@@ -456,9 +508,9 @@ EMSCRIPTEN_KEEPALIVE const char *Viewer_RecordingPaks(const char *path)
 			cmd = MSG_ReadByte(&msg);
 		}
 		// it is a configstring or the server command that sets one
-		while (!paks[0] && msg.readcount <= msg.cursize && (cmd == svc_configstring || cmd == svc_serverCommand))
+		while (!value[0] && msg.readcount <= msg.cursize && (cmd == svc_configstring || cmd == svc_serverCommand))
 		{
-			const char *text, *names;
+			const char *text, *found;
 
 			if (cmd == svc_configstring)
 			{
@@ -470,11 +522,11 @@ EMSCRIPTEN_KEEPALIVE const char *Viewer_RecordingPaks(const char *path)
 				MSG_ReadLong(&msg);
 				text = MSG_ReadString(&msg);
 			}
-			names = strstr(text, key);
-			if (names)
+			found = strstr(text, key);
+			if (found)
 			{
-				Q_strncpyz(paks, names + sizeof(key) - 1, sizeof(paks));
-				paks[strcspn(paks, "\\\"")] = '\0';
+				Q_strncpyz(value, found + strlen(key), sizeof(value));
+				value[strcspn(value, "\\\"")] = '\0';
 			}
 			cmd = MSG_ReadByte(&msg);
 		}
@@ -483,6 +535,6 @@ EMSCRIPTEN_KEEPALIVE const char *Viewer_RecordingPaks(const char *path)
 	{
 		fclose(file);
 	}
-	return paks;
+	return value;
 }
 #endif

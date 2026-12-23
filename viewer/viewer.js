@@ -1,4 +1,4 @@
-// Plays an ETLTV recording on a canvas with ET: Legacy's own client.
+// Plays an ETLTV recording or a player's demo on a canvas with ET: Legacy's own client.
 //
 //   const viewer = await createViewer({ canvas, recording: '/demo.tv_84', map: 'supply', licenseAccepted: true });
 //   viewer.follow(3);
@@ -17,14 +17,15 @@ export const LICENSE_URL = new URL('ET-EULA.txt', import.meta.url).href;
 
 const PAKS = 'https://dl.etl.lol/game/et/etmain/';
 const MAPS = 'https://dl.etl.lol/maps/et/etmain/';
-/** Enough of a recording for its first message, which names the paks. */
+/** Enough of a recording for its first message, which names the map and the paks. */
 const START = 256 * 1024;
 // the free 2003 release and its last patch: these never change
 const PAK0_SIZE = 228138631;
+const PAK0_MAPS = ['battery', 'fueldump', 'goldrush', 'oasis', 'radar', 'railgun'];
 const NAME = /^[\w.+-]+$/;
 
 export class ViewerError extends Error {
-	/** @param {'license'|'webgl'|'recording'|'map'|'files'|'engine'} reason */
+	/** @param {'license'|'webgl'|'recording'|'format'|'mod'|'map'|'files'|'engine'} reason */
 	constructor(reason, message) {
 		super(message);
 		this.reason = reason;
@@ -36,7 +37,7 @@ const joined = async (parts) => new Uint8Array(await new Blob(parts).arrayBuffer
 export async function createViewer({
 	canvas,
 	recording,
-	map,
+	map = '',
 	licenseAccepted = false,
 	config = '',
 	hud = '',
@@ -45,6 +46,7 @@ export async function createViewer({
 	paused = false,
 	paksUrl = PAKS,
 	mapsUrl = MAPS,
+	onMap = () => {},
 	onLoading = () => {},
 	onError = () => {},
 	onLog = () => {},
@@ -52,12 +54,11 @@ export async function createViewer({
 	if (!licenseAccepted) {
 		throw new ViewerError('license', 'The game files need their licence accepted first.');
 	}
-	if (!NAME.test(map)) {
-		throw new ViewerError('map', `Not a map name: ${map}`);
-	}
 	if (!document.createElement('canvas').getContext('webgl2')) {
 		throw new ViewerError('webgl', 'This browser has no WebGL 2.');
 	}
+
+	const ofPlayer = /\.dm_84$/i.test(typeof recording === 'string' ? new URL(recording, location.href).pathname : recording.name);
 
 	let loaded = 0;
 	let total = 0;
@@ -116,29 +117,47 @@ export async function createViewer({
 		if (typeof recording === 'string') {
 			return download(recording, 'recording', start.resolve);
 		}
-		start.resolve(recording);
-		return recording;
+		const bytes = new Uint8Array(await recording.arrayBuffer());
+		start.resolve(bytes);
+		return bytes;
 	};
-	/** The map's pak, by the name the recording gives it: et_brewdog is in et_brewdog_b7. None for a map of pak0's. */
-	const mapPaks = async () => {
+	/** What the recording says about its server. */
+	const info = async () => {
 		const [{ FS, ...Module }, bytes] = await Promise.all([engine, start.promise]);
 		FS.writeFile('/start', bytes.subarray(0, START));
-		const path = Module.stringToNewUTF8('/start');
-		const all = Module.UTF8ToString(Module._Viewer_RecordingPaks(path)).split(' ');
-		Module._free(path);
+		const read = (name) => {
+			const [path, key] = ['/start', name].map((text) => Module.stringToNewUTF8(text));
+			const value = Module.UTF8ToString(Module._Viewer_RecordingInfo(path, key));
+			Module._free(path);
+			Module._free(key);
+			return value;
+		};
+		const [mod, name, paks] = [read('fs_game'), map || read('mapname'), read('sv_referencedPakNames')];
 		FS.unlink('/start');
+		if (!NAME.test(name)) {
+			throw new ViewerError('format', 'This is no recording of the game.');
+		}
+		if (ofPlayer && mod !== 'legacy') {
+			throw new ViewerError('mod', `Recorded with ${mod || 'no mod'}, not ET: Legacy.`);
+		}
+		onMap(name);
+		return { map: name, paks };
+	};
+	/** The map's pak, by the name the recording gives it: et_brewdog is in et_brewdog_b7. None for a map of pak0's. */
+	const mapPaks = async ({ map, paks }) => {
+		const all = paks.split(' ');
 		const names = all[0] ? all.filter((name) => /^etmain\/[\w.+-]+$/.test(name) && !/\/pak[012]$/.test(name)).map((name) => name.slice(7)) : [map];
 		const found = await Promise.allSettled(names.map((name) => pak(`${mapsUrl}${name}.pk3`, 'map', false).then((bytes) => [`etmain/${name}.pk3`, bytes])));
-		if (names.length && !found.some((f) => f.value)) {
+		if (names.length && !found.some((f) => f.value) && !PAK0_MAPS.includes(map)) {
 			throw found[0].reason;
 		}
 		return found.flatMap((f) => (f.value ? [f.value] : [])); // one that is missing may be some server's extra
 	};
 	const own = (file) => download(new URL(file, import.meta.url).href, 'engine');
 	const list = async (name) => (await fetch(new URL(`${name}.json`, import.meta.url)).catch(() => null))?.json().catch(() => null);
-	const blocks = async () => (await list(`maps/${map}`)) ?? (await list('maps/common')) ?? [];
+	const blocks = async ({ map }) => (await list(`maps/${map}`)) ?? (await list('maps/common')) ?? [];
 	/** A better picture of the map for the radar, where there is one. */
-	const levelshots = async () => {
+	const levelshots = async ({ map }) => {
 		const maps = await list('levelshots/index');
 		return maps?.includes(map) ? [['etmain/zzz_levelshots.pk3', await own(`levelshots/${map}.pk3`)]] : [];
 	};
@@ -160,18 +179,20 @@ export async function createViewer({
 		stdin: () => null,
 		locateFile: (file) => new URL(`engine/${file}`, import.meta.url).href,
 	});
+	const about = info();
+	about.catch(() => {});
 	let Module, pak0, shots, mapFiles, files;
 	try {
 		[Module, pak0, shots, mapFiles, ...files] = await Promise.all([
 			engine,
-			blocks().then((list) => openPak(`${paksUrl}pak0.pk3`, PAK0_SIZE, list, onBytes, onSize)).catch((e) => {
-				throw new ViewerError('files', e.message);
+			about.then(blocks).then((list) => openPak(`${paksUrl}pak0.pk3`, PAK0_SIZE, list, onBytes, onSize)).catch((e) => {
+				throw e instanceof ViewerError ? e : new ViewerError('files', e.message);
 			}),
-			levelshots(),
-			mapPaks(),
+			about.then(levelshots),
+			about.then(mapPaks),
 			pak(`${paksUrl}pak1.pk3`, 'files', true).then((bytes) => ['etmain/pak1.pk3', bytes]),
 			pak(`${paksUrl}pak2.pk3`, 'files', true).then((bytes) => ['etmain/pak2.pk3', bytes]),
-			demo().then((bytes) => ['legacy/tvdemos/recording.tv_84', bytes]),
+			demo().then((bytes) => [ofPlayer ? 'legacy/demos/player.dm_84' : 'legacy/tvdemos/recording.tv_84', bytes]),
 			...['cgame.mp.wasm32.so', 'ui.mp.wasm32.so', 'tvgame.mp.wasm32.so', 'etjs_legacy_assets.pk3'].map(async (name) => [`legacy/${name}`, await own(`engine/legacy/${name}`)]),
 		]);
 	} catch (error) {
@@ -218,6 +239,8 @@ export async function createViewer({
 		sv_etltv_delay: 0,
 		sv_userInfoFloodProtect: 0,
 		cg_autoAction: 0,
+		demo_infoWindow: 0,
+		demo_drawTimeScale: 0,
 		r_mode: -1,
 		r_customwidth: width,
 		r_customheight: height,
@@ -241,14 +264,14 @@ export async function createViewer({
 			closed = true;
 			Module._Sys_EmscriptenPause(1);
 			sound.close();
-			setTimeout(() => onError(new ViewerError('engine', reason.replace(/\^./g, '').trim() || 'Playback stopped.')), 0);
+			setTimeout(() => onError(new ViewerError(/CM_LoadMap: Couldn't load/.test(reason) ? 'map' : 'engine', reason.replace(/\^./g, '').trim() || 'Playback stopped.')), 0);
 		}
 	};
 	onLoading('map', loaded, total);
 	await painted();
 	Module._Sys_EmscriptenPageInput();
 	Module._Viewer_Pause(paused ? 1 : 0);
-	Module.callMain([...Object.entries(settings).flatMap(([name, value]) => ['+set', name, String(value)]), '+tv', 'demo', 'recording']);
+	Module.callMain([...Object.entries(settings).flatMap(([name, value]) => ['+set', name, String(value)]), ...(ofPlayer ? ['+demo', 'player.dm_84'] : ['+tv', 'demo', 'recording'])]);
 
 	const command = (text) => {
 		const pointer = Module.stringToNewUTF8(text);
