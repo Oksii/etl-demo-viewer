@@ -271,9 +271,29 @@ try {
 	const flies = ([up, down, turned]) => up > 40 && down < -40 && turned > 5;
 	const flown = await flights();
 	check('flies up and down, turns with the mouse', flies(flown), flown);
-	await page.click('#canvas');
-	await wait(300);
-	check('a click stays in it', (await state()).wanted === -1 && await locked());
+	const hasMouse = () => page.waitForFunction(() => document.pointerLockElement, { timeout: 4000 }).then(() => true, () => false); // not at once after giving it back
+	// from where a player looks, that player is the nearest, unless they are down
+	const clicks = [];
+	for (const { slot } of players.slice(1, 5)) {
+		await page.evaluate((s) => viewer.follow(s), slot);
+		await until((s) => s.slot === slot, 2500);
+		await page.evaluate(() => viewer.pause()); // at once: the picture must still get there
+		await wait(400);
+		const seen = (await state()).slot;
+		await page.keyboard.press('KeyF');
+		const free = await hasMouse();
+		await until((s) => s.slot === -1, 3000);
+		await page.mouse.down();
+		await page.mouse.up();
+		clicks.push([seen, free && (await until((s) => s.slot >= 0, 3000))?.slot, await locked()]);
+		await page.evaluate(() => viewer.play());
+	}
+	check('a click in it follows the nearest player', clicks.filter(([from, to, kept]) => from === to && !kept).length >= 2 && clicks.every(([, to]) => to >= 0), clicks);
+	await page.evaluate((s) => viewer.follow(s), players[0].slot);
+	await until((s) => s.slot === players[0].slot, 5000);
+	await page.keyboard.press('KeyF');
+	await until((s) => s.slot === -1, 3000);
+	await hasMouse();
 	await page.keyboard.press('KeyP');
 	await wait(500);
 	const held = (await state()).time;

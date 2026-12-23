@@ -265,10 +265,15 @@ export async function createViewer({
 			}
 		},
 		click() {
-			if (flying) {
+			if (!flying) {
+				next(state().wanted, 1);
+			} else if (!document.pointerLockElement) {
 				camera.capture(); // Esc gave the mouse back
 			} else {
-				next(state().wanted, 1);
+				const nearest = Module._Viewer_Nearest();
+				if (nearest >= 0) {
+					follow(nearest);
+				}
 			}
 		},
 		toggleCamera() {
@@ -431,8 +436,9 @@ const TURN = 4; // degrees and map units per key press, as in the game's demo vi
 /**
  * The keys of the game's own demo viewer: wheel and number pad for the speed,
  * Enter for the view from outside, Tab for the scores; and of its shoutcaster
- * view: F1 to F12 as the HUD numbers the players, a click for the next one, F
- * (its use key) or Enter on the number pad for the free camera and back.
+ * view: F1 to F12 as the HUD numbers the players, a click for the next one (in
+ * the free camera, the nearest), F (its use key) or Enter on the number pad for
+ * the free camera and back.
  */
 function createDemoKeys(canvas, Module, command, state, { followKey, click, toggleCamera }) {
 	const outside = { on: false, angle: 0, range: 80 };

@@ -185,8 +185,10 @@ EMSCRIPTEN_KEEPALIVE void Viewer_Fly(int keys)
  */
 void CL_ViewerFrame(void)
 {
-	int      first, last;
-	qboolean paused, following;
+	static qboolean wasFollowing = qfalse;
+	static int      shownFrom    = 0; ///< match time from which the picture is the followed player's
+	int             first, last;
+	qboolean        paused, following, shown;
 
 	if (viewer.jump)
 	{
@@ -203,7 +205,14 @@ void CL_ViewerFrame(void)
 	viewer.ended = last && cl.snap.serverTime >= last - END_MARGIN;
 
 	following = viewer.slot < 0 ? !(cl.snap.ps.pm_flags & PMF_FOLLOW) : ((cl.snap.ps.pm_flags & PMF_FOLLOW) && cl.snap.ps.clientNum == viewer.slot);
-	if (following)
+	// the picture runs behind what the server sent
+	if (!wasFollowing || cl.snap.serverTime < shownFrom)
+	{
+		shownFrom = cl.snap.serverTime;
+	}
+	wasFollowing = following;
+	shown        = following && cl.serverTime >= shownFrom;
+	if (shown)
 	{
 		viewer.followedTime = cls.realtime;
 	}
@@ -214,8 +223,8 @@ void CL_ViewerFrame(void)
 		CL_AddReliableCommand(viewer.slot < 0 ? "follow" : va("follow %i", viewer.slot)); // without a name it stops
 	}
 
-	// paused, the server takes no commands: first let it follow
-	paused = viewer.ended || (viewer.paused && (following || cls.realtime - viewer.followedTime > FOLLOW_WAIT));
+	// paused, the server takes no commands and the picture stays: first let it follow
+	paused = viewer.ended || (viewer.paused && (shown || cls.realtime - viewer.followedTime > FOLLOW_WAIT));
 	if (paused != (cl_paused->integer != 0))
 	{
 		Cvar_Set("cl_paused", paused ? "1" : "0");
@@ -290,6 +299,33 @@ EMSCRIPTEN_KEEPALIVE void Viewer_Follow(int slot)
 		VectorCopy(viewer.angles, cl.viewangles);
 		cl.viewangles[PITCH] = AngleNormalize180(cl.viewangles[PITCH]);
 	}
+}
+
+/**
+ * @brief Who is closest to the view
+ * @return the player's slot, -1 if nobody is alive
+ */
+EMSCRIPTEN_KEEPALIVE int Viewer_Nearest(void)
+{
+	int   i, nearest = -1;
+	float distance, least = 0.f;
+
+	for (i = 0; cls.state == CA_ACTIVE && i < cl.snap.numEntities; i++)
+	{
+		const entityState_t *ent = &cl.parseEntities[(cl.snap.parseEntitiesNum + i) & (MAX_PARSE_ENTITIES - 1)];
+
+		if (ent->eType != ET_PLAYER || ent->number >= MAX_CLIENTS || (ent->eFlags & EF_DEAD))
+		{
+			continue;
+		}
+		distance = VectorDistanceSquared(ent->pos.trBase, viewer.origin);
+		if (nearest < 0 || distance < least)
+		{
+			nearest = ent->number;
+			least   = distance;
+		}
+	}
+	return nearest;
 }
 
 /**

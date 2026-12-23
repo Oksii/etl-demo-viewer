@@ -66,7 +66,7 @@ The page owns mouse and keyboard. The engine takes them only:
 - the keys of the game's own demo viewer, unless a control on the page has the focus: the wheel
   over the picture and the number pad (4, 6, 8, 2, 5) for the speed, Enter for the view from
   outside with the arrows to turn and move it, Tab for the scores, F1 to F12 for the player the HUD
-  numbers so, a click on the picture for the next player, F or Enter on
+  numbers so, a click on the picture for the next player (in the free camera, the nearest), F or Enter on
   the number pad for the free camera and back
 
 What someone changes or types in the console is kept in localStorage: their own settings, on top
