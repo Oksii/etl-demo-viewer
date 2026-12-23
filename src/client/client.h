@@ -800,7 +800,9 @@ void CIN_Init(void);
 #ifdef __EMSCRIPTEN__
 // cl_viewer.c
 void CL_ViewerFrame(void);
-void CL_ViewerScene(const refdef_t *scene);
+void CL_ViewerScene(refdef_t *scene);
+void CL_ViewerCamera(void);
+void CL_MouseMove(usercmd_t *cmd);
 #endif
 void CIN_Shutdown(void);
 

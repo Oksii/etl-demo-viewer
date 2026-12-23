@@ -1357,6 +1357,28 @@ static void CG_DamageBlendBlob(void)
 	}
 }
 
+#ifdef __EMSCRIPTEN__
+/// The free camera of the web viewer, which the client moves (cl_viewer.c)
+static struct
+{
+	qboolean on;
+	vec3_t origin;
+	vec3_t angles;
+} viewerCamera;
+
+/**
+ * @brief CG_ReadViewerCamera
+ */
+static void CG_ReadViewerCamera(void)
+{
+	char view[MAX_CVAR_VALUE_STRING];
+
+	trap_Cvar_VariableStringBuffer("viewer_camera", view, sizeof(view));
+	viewerCamera.on = sscanf(view, "%f %f %f %f %f", &viewerCamera.origin[0], &viewerCamera.origin[1], &viewerCamera.origin[2],
+	                         &viewerCamera.angles[PITCH], &viewerCamera.angles[YAW]) == 5;
+}
+#endif
+
 /**
  * @brief Sets cg.refdef view values
  * @return
@@ -1585,6 +1607,14 @@ int CG_CalcViewValues(void)
 	}
 
 	cgs.demoCamera.startLean = qfalse;
+#endif
+
+#ifdef __EMSCRIPTEN__
+	if (viewerCamera.on)
+	{
+		VectorCopy(viewerCamera.origin, cg.refdef_current->vieworg);
+		VectorCopy(viewerCamera.angles, cg.refdefViewAngles);
+	}
 #endif
 
 	// position eye relative to origin
@@ -2641,6 +2671,11 @@ void CG_DrawActiveFrame(int serverTime, qboolean demoPlayback)
 		cg.renderingThirdPerson = cg_thirdPerson.integer || (cg.snap->ps.stats[STAT_HEALTH] <= 0) || cg.showGameView || cgs.demoCamera.renderingFreeCam || cgs.demoCamera.renderingWeaponCam;
 #else
 		cg.renderingThirdPerson = cg_thirdPerson.integer || (cg.snap->ps.stats[STAT_HEALTH] <= 0) || cg.showGameView;
+#endif
+
+#ifdef __EMSCRIPTEN__
+		CG_ReadViewerCamera();
+		cg.renderingThirdPerson = cg.renderingThirdPerson || viewerCamera.on;
 #endif
 
 		// build cg.refdef

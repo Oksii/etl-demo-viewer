@@ -114,7 +114,6 @@ function control(viewer) {
 			}));
 		}
 	};
-	bar.camera.onclick = () => viewer.freeCamera();
 	bar.full.onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen());
 	document.addEventListener('pointerlockchange', () => { hint.hidden = !document.pointerLockElement; });
 	addEventListener('keydown', (event) => {
@@ -124,6 +123,7 @@ function control(viewer) {
 		}
 		const action = {
 			Space: toggle,
+			KeyP: toggle,
 			ArrowLeft: () => seek((target ?? state.time) - 15_000),
 			ArrowRight: () => seek((target ?? state.time) + 15_000),
 		}[event.code];

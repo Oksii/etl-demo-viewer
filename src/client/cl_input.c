@@ -1508,6 +1508,10 @@ void CL_SendCmd(void)
 		return;
 	}
 
+#ifdef __EMSCRIPTEN__
+	CL_ViewerCamera();
+#endif
+
 	// don't send commands if paused
 	if (com_sv_running->integer && sv_paused->integer && cl_paused->integer)
 	{

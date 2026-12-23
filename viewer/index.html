@@ -36,7 +36,7 @@ output { font-variant-numeric: tabular-nums; white-space: nowrap }
 		<section data-team="axis"><h2>Axis</h2><div></div></section>
 		<section data-team="allies"><h2>Allies</h2><div></div></section>
 	</div>
-	<div id="hint" hidden>WASD or arrows to fly, Space up, C down, Shift faster. The wheel changes the speed. Esc gives the mouse back.</div>
+	<div id="hint" hidden>WASD or arrows to fly, Space up, C down, Shift faster. P pauses, F goes back to the player, Esc gives the mouse back.</div>
 </div>
 <form id="bar" onsubmit="return false">
 	<button type="button" name="play">Pause</button>
@@ -47,7 +47,7 @@ output { font-variant-numeric: tabular-nums; white-space: nowrap }
 		<option value="2">2x</option><option value="4">4x</option><option value="8">8x</option>
 	</select>
 	<button type="button" name="player">Follow a player</button>
-	<button type="button" name="camera">Free camera</button>
+	<span>F: free camera</span>
 	<label>Volume <input type="range" name="volume" min="0" max="1" step="0.01"></label>
 	<button type="button" name="full">Full screen</button>
 </form>

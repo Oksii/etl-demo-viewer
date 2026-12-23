@@ -500,6 +500,28 @@ void SV_CL_DemoTimes(int *first, int *last)
 }
 
 /**
+ * @brief Puts the viewer's spectator where their camera is: the game takes the
+ * sounds, the radar and what is near from there
+ * @param[in] origin
+ */
+void SV_CL_DemoMoveViewer(const vec3_t origin)
+{
+	playerState_t *ps;
+
+	if (sv.state != SS_GAME || svs.clients[0].state != CS_ACTIVE)
+	{
+		return;
+	}
+	ps = SV_GameClientNum(0);
+	if (!(ps->pm_flags & PMF_FOLLOW))
+	{
+		VectorCopy(origin, ps->origin);
+		ps->origin[2] -= ps->viewheight;
+		VectorClear(ps->velocity);
+	}
+}
+
+/**
  * @brief SV_CL_DemoEnded
  * @return qtrue once the last snapshot was read
  */

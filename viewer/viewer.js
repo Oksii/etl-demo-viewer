@@ -229,7 +229,7 @@ export async function createViewer({
 	};
 	onFrame();
 	const input = createConsole(canvas, Module, () => camera.stop());
-	const camera = createCamera(canvas, Module, command);
+	const camera = createCamera(canvas, Module, () => flying);
 	const players = () => Module.UTF8ToString(Module._Viewer_Players()).split('\n').filter(Boolean).map((line) => {
 		const [, slot, team, name] = line.match(/^(\d+) (\d+) (.*)$/);
 		return { slot: Number(slot), team: { 1: 'axis', 2: 'allies' }[team] ?? 'spectator', name };
@@ -240,7 +240,9 @@ export async function createViewer({
 		camera.release();
 		Module._Viewer_Follow(slot);
 	};
+	let last = -1; // who was followed before the free camera
 	const freeCamera = () => {
+		last = flying ? last : state().wanted;
 		flying = true;
 		keys.inside();
 		Module._Viewer_Follow(-1);
@@ -248,6 +250,13 @@ export async function createViewer({
 	};
 	/** The players as the HUD lists them: F1 to F6 are Axis, F7 to F12 Allies. */
 	const bySide = (side) => players().filter(({ team }) => team === side).map(({ slot }) => slot);
+	/** The player that many after this one, or the first. */
+	const next = (slot, step) => {
+		const slots = [...bySide('axis'), ...bySide('allies')];
+		if (slots.length) {
+			follow(slots[Math.max(0, slots.indexOf(slot) + step) % slots.length]);
+		}
+	};
 	const keys = createDemoKeys(canvas, Module, command, state, {
 		followKey(number) {
 			const slot = bySide(number > 6 ? 'allies' : 'axis')[(number - 1) % 6];
@@ -256,14 +265,17 @@ export async function createViewer({
 			}
 		},
 		click() {
-			const { wanted } = state();
-			if (flying && !document.pointerLockElement) {
-				freeCamera(); // Esc gave the mouse back
-				return;
+			if (flying) {
+				camera.capture(); // Esc gave the mouse back
+			} else {
+				next(state().wanted, 1);
 			}
-			const slots = [...bySide('axis'), ...bySide('allies')];
-			if (slots.length) {
-				follow(slots[(slots.indexOf(wanted) + 1) % slots.length]);
+		},
+		toggleCamera() {
+			if (flying) {
+				next(last, 0);
+			} else {
+				freeCamera();
 			}
 		},
 	});
@@ -406,10 +418,12 @@ function createConsole(canvas, Module, onKey) {
 	return { close: () => listeners.abort() };
 }
 
+// the FLY_ bits in cl_viewer.c
 const FLY = {
-	KeyW: 'forward', KeyS: 'back', KeyA: 'moveleft', KeyD: 'moveright', Space: 'moveup', KeyC: 'movedown', ShiftLeft: 'sprint',
-	ArrowUp: 'forward', ArrowDown: 'back', ArrowLeft: 'moveleft', ArrowRight: 'moveright',
+	KeyW: 1, KeyS: 2, KeyA: 4, KeyD: 8, Space: 16, KeyC: 32, ShiftLeft: 64,
+	ArrowUp: 1, ArrowDown: 2, ArrowLeft: 4, ArrowRight: 8,
 };
+const LOCK_AGAIN_MS = 1300; // Chrome refuses the mouse for that long after Esc
 
 const TURN = 4; // degrees and map units per key press, as in the game's demo viewer
 
@@ -417,9 +431,10 @@ const TURN = 4; // degrees and map units per key press, as in the game's demo vi
 /**
  * The keys of the game's own demo viewer: wheel and number pad for the speed,
  * Enter for the view from outside, Tab for the scores; and of its shoutcaster
- * view: F1 to F12 as the HUD numbers the players, a click for the next one.
+ * view: F1 to F12 as the HUD numbers the players, a click for the next one, F
+ * (its use key) or Enter on the number pad for the free camera and back.
  */
-function createDemoKeys(canvas, Module, command, state, { followKey, click }) {
+function createDemoKeys(canvas, Module, command, state, { followKey, click, toggleCamera }) {
 	const outside = { on: false, angle: 0, range: 80 };
 	let scores = false;
 	const faster = (by) => {
@@ -444,6 +459,8 @@ function createDemoKeys(canvas, Module, command, state, { followKey, click }) {
 		Numpad5: () => Module._Viewer_Speed(1),
 		Enter: () => state().wanted >= 0 && look({ on: !outside.on }),
 		Tab: () => showScores(true),
+		KeyF: toggleCamera,
+		NumpadEnter: toggleCamera,
 		...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`F${i + 1}`, () => followKey(i + 1)])),
 	};
 	const turns = {
@@ -459,7 +476,7 @@ function createDemoKeys(canvas, Module, command, state, { followKey, click }) {
 		const turning = outside.on && state().wanted >= 0 && turns[event.code];
 		const action = turning || actions[event.code];
 		// Tab, Enter and the arrows belong to a control that has the focus
-		const taken = /^(Numpad|F)\d+$/.test(event.code) ? 'input:not([type=range]), textarea, [contenteditable]' : 'button, a, input, select, textarea, [contenteditable]';
+		const taken = /^(Numpad.+|F\d+|KeyF)$/.test(event.code) ? 'input:not([type=range]), textarea, [contenteditable]' : 'button, a, input, select, textarea, [contenteditable]';
 		if (!action || event.ctrlKey || event.altKey || event.metaKey || event.target.closest?.(taken)) {
 			return;
 		}
@@ -487,17 +504,30 @@ function createDemoKeys(canvas, Module, command, state, { followKey, click }) {
 	return { inside: () => look({ on: false }), close: () => listeners.abort() };
 }
 
-/** Mouse and keys for the free camera, only while the browser has given us the mouse. */
-function createCamera(canvas, Module, command) {
+/** Mouse and keys for the free camera. It turns only while the browser has given us the mouse. */
+function createCamera(canvas, Module, isFlying) {
 	const held = new Set();
 	const has = () => document.pointerLockElement === canvas;
+	const tell = () => Module._Viewer_Fly([...held].reduce((bits, code) => bits | FLY[code], 0));
 	const letGo = () => {
-		held.forEach((action) => command(`-${action}`));
 		held.clear();
+		tell();
+	};
+	let again = 0;
+	const lock = () => Promise.resolve(canvas.requestPointerLock()).catch(() => {}); // some tell only by the event below
+	const capture = () => {
+		again = Date.now() + LOCK_AGAIN_MS;
+		if (!has()) {
+			lock();
+		}
 	};
 	const listeners = new AbortController();
 	const on = (target, type, listener) => target.addEventListener(type, listener, { signal: listeners.signal, capture: true });
-	on(document, 'pointerlockchange', () => has() || letGo());
+	on(document, 'pointerlockerror', () => {
+		if (Date.now() < again) {
+			setTimeout(() => isFlying() && !has() && lock(), again - Date.now());
+		}
+	});
 	on(window, 'blur', letGo);
 	on(document, 'mousemove', (event) => {
 		if (has()) {
@@ -506,26 +536,23 @@ function createCamera(canvas, Module, command) {
 		}
 	});
 	on(window, 'keydown', (event) => {
-		const action = FLY[event.code];
-		if (has() && action) {
+		if (isFlying() && FLY[event.code] && !event.ctrlKey && !event.altKey && !event.metaKey && !event.target.closest?.('input:not([type=range]), textarea, [contenteditable]')) {
 			event.preventDefault();
 			event.stopPropagation(); // Space and the arrows mean something else on the page
-			if (!held.has(action)) {
-				held.add(action);
-				command(`+${action}`);
-			}
+			held.add(event.code);
+			tell();
 		}
 	});
-	on(window, 'keyup', (event) => {
-		const action = FLY[event.code];
-		if (action && held.delete(action)) {
-			command(`-${action}`);
-		}
-	});
+	on(window, 'keyup', (event) => held.delete(event.code) && tell());
 	return {
 		stop: letGo,
-		capture: () => Promise.resolve(canvas.requestPointerLock()).catch(() => {}),
-		release: () => has() && document.exitPointerLock(),
+		capture,
+		release() {
+			letGo();
+			if (has()) {
+				document.exitPointerLock();
+			}
+		},
 		close() {
 			letGo();
 			listeners.abort();

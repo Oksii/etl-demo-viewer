@@ -40,6 +40,7 @@
 #include <emscripten.h>
 
 extern void SV_CL_DemoTimes(int *first, int *last);
+extern void SV_CL_DemoMoveViewer(const vec3_t origin);
 extern qboolean IN_IsConsoleKey(keyNum_t key, int character);
 
 #define END_MARGIN   150    ///< ms before the last snapshot: running out of them ends playback
@@ -55,18 +56,128 @@ static struct
 	int followedTime;        ///< cls.realtime when the right view was last there
 	int jump;                ///< frames until a jump asked for has begun
 	vec3_t origin;           ///< where the last picture was taken from
-} viewer = { qfalse, qfalse, -1, 0, 0, 0, { 0.f, 0.f, 0.f } };
+	vec3_t angles;
+} viewer = { qfalse, qfalse, -1, 0, 0, 0, { 0.f, 0.f, 0.f }, { 0.f, 0.f, 0.f } };
+
+#define FLY_SPEED    640.f  ///< as fast as a spectator flies
+#define FLY_FASTER   2.8f   ///< and with sprint
+#define FLY_REACTION 8.f    ///< how quickly it gets there, per second
+
+/// Bits of Viewer_Fly
+#define FLY_FORWARD  1
+#define FLY_BACK     2
+#define FLY_LEFT     4
+#define FLY_RIGHT    8
+#define FLY_UP       16
+#define FLY_DOWN     32
+#define FLY_FAST     64
+
+/**
+ * The free camera. It is no spectator of the server's: that one stands still
+ * while the match is paused and crawls in slow motion.
+ */
+static struct
+{
+	qboolean on;
+	int keys;
+	vec3_t origin;
+	vec3_t velocity;
+} camera;
 
 /**
  * @brief The game draws a scene
  * @param[in] scene
  */
-void CL_ViewerScene(const refdef_t *scene)
+void CL_ViewerScene(refdef_t *scene)
 {
-	if (!(scene->rdflags & RDF_NOWORLDMODEL))
+	if (scene->rdflags & RDF_NOWORLDMODEL)
 	{
-		VectorCopy(scene->vieworg, viewer.origin);
+		return;
 	}
+	VectorCopy(scene->vieworg, viewer.origin);
+	vectoangles(scene->viewaxis[0], viewer.angles);
+	if (camera.on)
+	{
+		// closed doors hide what is behind them from where the server thinks we are
+		Com_Memset(scene->areamask, 0, sizeof(scene->areamask));
+	}
+}
+
+/**
+ * @brief Moves the camera, sliding along walls
+ * @param[in] seconds
+ */
+static void CL_ViewerFly(float seconds)
+{
+	static vec3_t mins = { -6.f, -6.f, -6.f }, maxs = { 6.f, 6.f, 6.f };
+	trace_t       trace;
+	vec3_t        end;
+	int           bump;
+
+	for (bump = 0; bump < 4 && seconds > 0.f; bump++)
+	{
+		VectorMA(camera.origin, seconds, camera.velocity, end);
+		CM_BoxTrace(&trace, camera.origin, end, mins, maxs, 0, MASK_PLAYERSOLID & ~CONTENTS_BODY, qfalse);
+		if (trace.startsolid)
+		{
+			VectorCopy(end, camera.origin); // it began in a wall: let it out
+			return;
+		}
+		VectorCopy(trace.endpos, camera.origin);
+		if (trace.fraction == 1.f)
+		{
+			return;
+		}
+		seconds *= 1.f - trace.fraction;
+		VectorMA(camera.velocity, -1.001f * DotProduct(camera.velocity, trace.plane.normal), trace.plane.normal, camera.velocity);
+	}
+}
+
+/**
+ * @brief Every frame: turns and moves the free camera and tells the game of it
+ */
+void CL_ViewerCamera(void)
+{
+	extern float sys_frameMsec;
+	usercmd_t    unused;
+	vec3_t       forward, right, wish;
+	float        seconds = sys_frameMsec / 1000.f, reached;
+	int          keys    = camera.keys;
+
+	if (!camera.on || cls.state != CA_ACTIVE)
+	{
+		return;
+	}
+
+	Com_Memset(&unused, 0, sizeof(unused));
+	CL_MouseMove(&unused);
+	cl.viewangles[PITCH] = Com_Clamp(-89.f, 89.f, cl.viewangles[PITCH]);
+	cl.viewangles[ROLL]  = 0.f;
+
+	AngleVectors(cl.viewangles, forward, right, NULL);
+	VectorScale(forward, !!(keys & FLY_FORWARD) - !!(keys & FLY_BACK), wish);
+	VectorMA(wish, !!(keys & FLY_RIGHT) - !!(keys & FLY_LEFT), right, wish);
+	wish[2] += !!(keys & FLY_UP) - !!(keys & FLY_DOWN);
+	VectorNormalize(wish);
+	VectorScale(wish, FLY_SPEED * ((keys & FLY_FAST) ? FLY_FASTER : 1.f), wish);
+
+	reached = 1.f - exp(-FLY_REACTION * seconds);
+	VectorSubtract(wish, camera.velocity, wish);
+	VectorMA(camera.velocity, reached, wish, camera.velocity);
+	CL_ViewerFly(seconds);
+
+	SV_CL_DemoMoveViewer(camera.origin);
+	Cvar_Set("viewer_camera", va("%f %f %f %f %f", camera.origin[0], camera.origin[1], camera.origin[2],
+	                             cl.viewangles[PITCH], cl.viewangles[YAW]));
+}
+
+/**
+ * @brief The keys held in the free camera
+ * @param[in] keys FLY_ bits
+ */
+EMSCRIPTEN_KEEPALIVE void Viewer_Fly(int keys)
+{
+	camera.keys = keys;
 }
 
 /**
@@ -91,7 +202,7 @@ void CL_ViewerFrame(void)
 	SV_CL_DemoTimes(&first, &last);
 	viewer.ended = last && cl.snap.serverTime >= last - END_MARGIN;
 
-	following = viewer.slot < 0 || ((cl.snap.ps.pm_flags & PMF_FOLLOW) && cl.snap.ps.clientNum == viewer.slot);
+	following = viewer.slot < 0 ? !(cl.snap.ps.pm_flags & PMF_FOLLOW) : ((cl.snap.ps.pm_flags & PMF_FOLLOW) && cl.snap.ps.clientNum == viewer.slot);
 	if (following)
 	{
 		viewer.followedTime = cls.realtime;
@@ -100,7 +211,7 @@ void CL_ViewerFrame(void)
 	if (!following && abs(cls.realtime - viewer.followTime) >= FOLLOW_RETRY)
 	{
 		viewer.followTime = cls.realtime;
-		CL_AddReliableCommand(va("follow %i", viewer.slot));
+		CL_AddReliableCommand(viewer.slot < 0 ? "follow" : va("follow %i", viewer.slot)); // without a name it stops
 	}
 
 	// paused, the server takes no commands: first let it follow
@@ -162,12 +273,22 @@ EMSCRIPTEN_KEEPALIVE void Viewer_Outside(int outside, float angle, float range)
  */
 EMSCRIPTEN_KEEPALIVE void Viewer_Follow(int slot)
 {
-	viewer.slot       = slot < MAX_CLIENTS ? slot : -1;
-	viewer.followTime = cls.realtime - FOLLOW_RETRY;
+	viewer.slot         = slot < MAX_CLIENTS ? slot : -1;
+	viewer.followTime   = cls.realtime - FOLLOW_RETRY;
 	viewer.followedTime = cls.realtime;
-	if (viewer.slot < 0 && cls.state == CA_ACTIVE)
+
+	if (viewer.slot >= 0)
 	{
-		CL_AddReliableCommand("follow"); // without a name it stops following
+		camera.on = qfalse;
+		Cvar_Set("viewer_camera", "");
+	}
+	else if (!camera.on)
+	{
+		camera.on = qtrue;
+		VectorCopy(viewer.origin, camera.origin);
+		VectorClear(camera.velocity);
+		VectorCopy(viewer.angles, cl.viewangles);
+		cl.viewangles[PITCH] = AngleNormalize180(cl.viewangles[PITCH]);
 	}
 }
 
@@ -225,18 +346,19 @@ EMSCRIPTEN_KEEPALIVE int Viewer_Key(const char *name, int down, int character)
  * @brief Where playback is
  * @return JSON. time and length are ms since the recording's start; slot is the
  * player in view, -1 in the free camera, and wanted the one asked for;
- * origin is where the view is, in map units
+ * origin is where the view is, in map units, and angles its pitch and yaw
  */
 EMSCRIPTEN_KEEPALIVE const char *Viewer_State(void)
 {
 	int first, last, active = cls.state == CA_ACTIVE && !viewer.jump;
 
 	SV_CL_DemoTimes(&first, &last);
-	return va("{\"active\":%i,\"time\":%i,\"length\":%i,\"slot\":%i,\"wanted\":%i,\"paused\":%i,\"ended\":%i,\"speed\":%f,\"console\":%i,\"origin\":[%f,%f,%f]}",
+	return va("{\"active\":%i,\"time\":%i,\"length\":%i,\"slot\":%i,\"wanted\":%i,\"paused\":%i,\"ended\":%i,\"speed\":%f,\"console\":%i,\"origin\":[%f,%f,%f],\"angles\":[%f,%f]}",
 	          active, active ? MAX(0, cl.serverTime - first) : -1, last ? last - first : 0,
 	          active && (cl.snap.ps.pm_flags & PMF_FOLLOW) ? cl.snap.ps.clientNum : -1, viewer.slot,
 	          viewer.paused, viewer.ended, com_timescale->value, Viewer_ConsoleIsOpen(),
-	          viewer.origin[0], viewer.origin[1], viewer.origin[2]);
+	          viewer.origin[0], viewer.origin[1], viewer.origin[2],
+	          AngleNormalize180(viewer.angles[PITCH]), AngleNormalize180(viewer.angles[YAW]));
 }
 
 /**

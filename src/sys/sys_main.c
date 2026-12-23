@@ -1563,6 +1563,9 @@ EMSCRIPTEN_KEEPALIVE double Sys_EmscriptenTick(void)
 /// How far the game goes on in this frame, 0 to leave that to Com_Frame
 int sys_stepMsec = 0;
 
+/// Time on the wall since the last frame, whatever the speed of the match
+float sys_frameMsec = 0.f;
+
 /// when the browser says the picture it asks for is due
 EM_JS(double, Sys_EmscriptenPaintTime, (void), {
 	return document.timeline.currentTime || performance.now();
@@ -1588,8 +1591,10 @@ static qboolean Sys_EmscriptenStep(void)
 	double        due = Sys_EmscriptenPaintTime();
 	double        gap = due - last;
 
-	last  = due;
-	rest += (gap < 0.0 || gap > AWAY_MS ? sys_paintPeriodMs : gap) * (com_timescale ? com_timescale->value : 1.0);
+	last           = due;
+	gap            = gap < 0.0 || gap > AWAY_MS ? sys_paintPeriodMs : gap;
+	sys_frameMsec += gap;
+	rest          += gap * (com_timescale ? com_timescale->value : 1.0);
 
 	sys_stepMsec = (int)rest;
 	rest        -= sys_stepMsec;
@@ -1623,7 +1628,8 @@ static void Sys_EmscriptenFrame(void)
 		return;
 	}
 	Sys_EmscriptenRunFrame(qtrue);
-	sys_stepMsec = 0;
+	sys_stepMsec  = 0;
+	sys_frameMsec = 0.f;
 	// submit what the renderer batched and apply gamma before the browser paints
 	wgl_Present();
 

@@ -46,7 +46,7 @@ It rejects with a `ViewerError`, whose `reason` is `license`, `webgl`, `recordin
 
 | Viewer | |
 | --- | --- |
-| `state()` | `{ active, time, length, slot, wanted, paused, ended, speed, console, origin }`. Times are ms from the start of the recording. `slot` is the player in view, -1 in the free camera; `wanted` the one asked for; `origin` is where the view is, in map units. Not `active` while loading or jumping. Cheap enough for every frame |
+| `state()` | `{ active, time, length, slot, wanted, paused, ended, speed, console, origin, angles }`. Times are ms from the start of the recording. `slot` is the player in view, -1 in the free camera; `wanted` the one asked for; `origin` is where the view is, in map units, `angles` its pitch and yaw. Not `active` while loading or jumping. Cheap enough for every frame |
 | `players()` | `[{ slot, team, name }]`, names with their colour codes |
 | `play()`, `pause()` | |
 | `seek(ms)` | kept within the recording. The player in view and the pause stay |
@@ -59,13 +59,15 @@ It rejects with a `ViewerError`, whose `reason` is `license`, `webgl`, `recordin
 
 The page owns mouse and keyboard. The engine takes them only:
 
-- in the free camera, while it has the mouse: WASD or arrows, Space, C, Shift
+- in the free camera: WASD or arrows, Space, C, Shift, and the mouse until Esc. It flies while the
+  match is paused too, and as fast in slow motion
 - in the console, opened by `` ` ``, by the keys in `cl_consoleKeys` and by whatever is bound to
   `toggleconsole`
 - the keys of the game's own demo viewer, unless a control on the page has the focus: the wheel
   over the picture and the number pad (4, 6, 8, 2, 5) for the speed, Enter for the view from
   outside with the arrows to turn and move it, Tab for the scores, F1 to F12 for the player the HUD
-  numbers so, a click on the picture for the next player
+  numbers so, a click on the picture for the next player, F or Enter on
+  the number pad for the free camera and back
 
 What someone changes or types in the console is kept in localStorage: their own settings, on top
 of `config`, and the history that the up arrow brings back. The volume is the page's to keep.

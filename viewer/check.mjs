@@ -223,7 +223,9 @@ try {
 	check('a jump shows it too, and it goes', seen?.at(-1) === 'gone' && /Going to/.test(seen[0]), seen);
 	await page.evaluate(() => viewer.pause());
 	await page.evaluate((ms) => viewer.seek(ms), length / 2);
-	await wait(4000);
+	await wait(100);
+	await until((s) => s.active && s.slot === players[0].slot);
+	await wait(1000);
 	const still = await state();
 	await wait(700);
 	check('jump while paused stays paused', still.active && (await state()).time === still.time && still.slot === players[0].slot, still);
@@ -232,7 +234,7 @@ try {
 
 	await page.keyboard.press('Enter');
 	await wait(300);
-	await page.click('[name=camera]');
+	await page.keyboard.press('KeyF');
 	check('free camera', await until((s) => s.slot === -1, 3000), await state());
 	await wait(300);
 	check('takes the mouse', await locked());
@@ -252,8 +254,48 @@ try {
 		await wait(400);
 		return heights.at(-1) - heights[0];
 	};
-	const flown = [await fly('Space'), await fly('KeyC')];
-	check('flies up and down', flown[0] > 40 && flown[1] < -40, flown.map(Math.round));
+	const look = async () => {
+		await page.mouse.move(700, 400);
+		await wait(100);
+		const [, from] = (await state()).angles;
+		if (firefox) { // its driver moves the mouse without saying how far
+			await page.evaluate(() => { for (let i = 0; i < 10; i++) document.dispatchEvent(new MouseEvent('mousemove', { movementX: 20 })); });
+		} else {
+			await page.mouse.move(900, 400, { steps: 10 });
+		}
+		await wait(200);
+		const turned = Math.abs((await state()).angles[1] - from);
+		return Math.min(turned, 360 - turned);
+	};
+	const flights = async () => [await fly('Space'), await fly('KeyC'), await look()].map(Math.round);
+	const flies = ([up, down, turned]) => up > 40 && down < -40 && turned > 5;
+	const flown = await flights();
+	check('flies up and down, turns with the mouse', flies(flown), flown);
+	await page.click('#canvas');
+	await wait(300);
+	check('a click stays in it', (await state()).wanted === -1 && await locked());
+	await page.keyboard.press('KeyP');
+	await wait(500);
+	const held = (await state()).time;
+	const frozen = await flights();
+	check('flies while paused', flies(frozen) && (await state()).time === held, frozen);
+	await shot('camera-paused');
+	const place = (await state()).origin;
+	await page.keyboard.press('KeyP');
+	await until((s) => s.time > held);
+	check('stays there when it plays on', apart(place, (await state()).origin) < 2 && (await state()).time > held);
+	await page.evaluate(() => viewer.setSpeed(0.25));
+	const slow = await flights();
+	check('flies as fast in slow motion', flies(slow) && Math.abs(slow[0] / frozen[0] - 1) < 0.3, slow);
+	await page.evaluate(() => viewer.setSpeed(1));
+	await page.keyboard.press('KeyF');
+	check('F goes back to the player', await until((s) => s.slot === players[0].slot, 3000) && !(await locked()));
+	await page.evaluate(() => viewer.pause());
+	await page.keyboard.press('KeyF');
+	await wait(1500);
+	const entered = await flights();
+	check('F while paused', (await state()).slot === -1 && flies(entered), entered);
+	await page.evaluate(() => viewer.play());
 	await page.keyboard.down('KeyW');
 	await wait(1200);
 	await page.keyboard.up('KeyW');
@@ -302,6 +344,7 @@ try {
 	await page.keyboard.press('KeyH');
 	await wait(200);
 	await page.keyboard.type('hh');
+	await wait(200);
 	check('a bound letter opens it, then types', (await state()).console === 1);
 	await page.keyboard.press('Backquote');
 	await page.evaluate(() => viewer.debug.command('unbind F10; set cl_consoleKeys "F9 0x7c"'));

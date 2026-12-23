@@ -668,6 +668,16 @@ static void SV_AddEntitiesVisibleFromPoint(client_t *cl, vec3_t origin, clientSn
 			continue;
 		}
 
+#ifdef __EMSCRIPTEN__
+		// the free camera flies on while the match is paused and no more
+		// snapshots come: doors and items must not be missing there
+		if (svcls.TVServer)
+		{
+			SV_AddEntToSnapshot(cl, playerEnt, svEnt, ent, eNums);
+			continue;
+		}
+#endif
+
 		if (cl->ettvClient || (svcls.TVServer && ent->s.number < MAX_CLIENTS))
 		{
 			SV_AddEntToSnapshot(cl, playerEnt, svEnt, ent, eNums);
