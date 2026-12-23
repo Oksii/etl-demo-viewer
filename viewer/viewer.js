@@ -539,8 +539,8 @@ const TURN = 4; // degrees and map units per key press, as in the game's demo vi
  * Enter for the view from outside, Tab for the scores; and of its shoutcaster
  * view: F1 to F12 as the HUD numbers the players, a click for the next one (in
  * the free camera, the nearest), F (its use key) or Enter on the number pad for
- * the free camera and back. A key the player bound to one of these, or to one of
- * the game's demo commands, does that instead.
+ * the free camera and back; and X for players through walls. A key the player
+ * bound to one of these, or to one of the game's demo commands, does that instead.
  */
 function createDemoKeys(canvas, Module, command, state, bound, { followKey, click, toggleCamera, togglePause, skip }) {
 	const outside = { on: false, angle: 0, range: 80 };
@@ -580,6 +580,7 @@ function createDemoKeys(canvas, Module, command, state, bound, { followKey, clic
 		Enter: () => state().wanted >= 0 && look({ on: !outside.on }),
 		Tab: () => showScores('Tab'),
 		KeyF: toggleCamera,
+		KeyX: () => command('toggle r_wallhack'),
 		NumpadEnter: toggleCamera,
 		...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`F${i + 1}`, () => followKey(i + 1)])),
 	};

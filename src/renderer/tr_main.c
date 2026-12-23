@@ -1753,6 +1753,15 @@ static void R_GenerateDrawSurfs(void)
 
 	R_AddWorldSurfaces();
 
+#ifdef __EMSCRIPTEN__
+	// players through walls may be further off than the walls
+	if (r_wallhack->integer && tr.world && !(tr.refdef.rdflags & RDF_NOWORLDMODEL))
+	{
+		VectorCopy(tr.world->nodes->mins, tr.viewParms.visBounds[0]);
+		VectorCopy(tr.world->nodes->maxs, tr.viewParms.visBounds[1]);
+	}
+#endif
+
 	// set the projection matrix with the minimum zfar
 	// now that we have the world bounded
 	// this needs to be done before entities are

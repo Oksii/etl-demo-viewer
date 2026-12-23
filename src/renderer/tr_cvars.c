@@ -59,6 +59,9 @@ cvar_t *r_greyScale;
 cvar_t *r_measureOverdraw;
 
 cvar_t *r_fastSky;
+#ifdef __EMSCRIPTEN__
+cvar_t *r_wallhack;
+#endif
 cvar_t *r_drawSun;
 cvar_t *r_dynamicLight;
 
@@ -215,6 +218,9 @@ void R_Register(void)
 
 	r_ignoreGLErrors = ri.Cvar_Get("r_ignoreGLErrors", "1", CVAR_ARCHIVE_ND);
 	r_fastSky        = ri.Cvar_Get("r_fastsky", "0", CVAR_ARCHIVE_ND);
+#ifdef __EMSCRIPTEN__
+	r_wallhack       = ri.Cvar_Get("r_wallhack", "0", CVAR_TEMP);
+#endif
 
 	r_drawSun      = ri.Cvar_Get("r_drawSun", "1", CVAR_ARCHIVE_ND);
 	r_dynamicLight = ri.Cvar_Get("r_dynamiclight", "1", CVAR_ARCHIVE);

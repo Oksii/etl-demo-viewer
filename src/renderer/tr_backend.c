@@ -733,6 +733,13 @@ void RB_RenderDrawSurfList(drawSurf_t *drawSurfs, int numDrawSurfs)
 					// hack the depth range to prevent view model from poking into walls
 					depthRange = qtrue;
 				}
+#ifdef __EMSCRIPTEN__
+				// players, their weapons and landmines through walls
+				if (r_wallhack->integer && (backEnd.currentEntity->e.renderfx & RF_LIGHTING_ORIGIN))
+				{
+					depthRange = qtrue;
+				}
+#endif
 			}
 			else
 			{

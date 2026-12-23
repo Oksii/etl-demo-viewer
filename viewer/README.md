@@ -72,6 +72,7 @@ The page owns mouse and keyboard. The engine takes them only:
   outside with the arrows to turn and move it, Tab for the scores, F1 to F12 for the player the HUD
   numbers so, a click on the picture for the next player (in the free camera, the nearest), F or Enter on
   the number pad for the free camera and back
+- X for players through walls and back (`r_wallhack`)
 
 What someone changes or types in the console is kept in localStorage: their own settings, on top
 of `config`, and the history that the up arrow brings back. The volume is the page's to keep.

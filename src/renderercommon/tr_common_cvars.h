@@ -55,6 +55,9 @@ extern cvar_t *r_lodBias;                       ///< push/pull LOD transitions
 extern cvar_t *r_lodScale;
 
 extern cvar_t *r_fastSky;                       ///< controls whether sky should be cleared or drawn
+#ifdef __EMSCRIPTEN__
+extern cvar_t *r_wallhack;                      ///< players through walls: only the web viewer has it, which plays recordings and nothing else
+#endif
 extern cvar_t *r_drawSun;                       ///< controls drawing of sun quad
                                                 ///< "0" no sun
                                                 ///< "1" draw sun

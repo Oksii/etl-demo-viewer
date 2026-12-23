@@ -240,6 +240,17 @@ try {
 	await shot('paused-jump');
 	await page.evaluate(() => viewer.play());
 
+	const wallhack = () => {
+		log.length = 0;
+		return page.evaluate(() => viewer.debug.command('r_wallhack')).then(() => wait(200)).then(() => log.join('\n').match(/r_wallhack\W+is:\W*(\d)/)?.[1]);
+	};
+	await page.keyboard.press('KeyX');
+	const on = await wallhack();
+	await shot('wallhack');
+	await page.keyboard.press('KeyX');
+	const off = await wallhack();
+	check('X shows players through walls, and again no more', on === '1' && off === '0', [on, off]);
+
 	await page.keyboard.press('Enter');
 	await wait(300);
 	await page.keyboard.press('KeyF');
