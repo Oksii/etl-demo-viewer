@@ -294,7 +294,8 @@ static void TVG_PM_CheckDuck(void)
 	}
 
 	// duck
-	if (pm->cmd.upmove < 0)
+	// a spectator only flies down: ducking too would jolt the view
+	if (pm->cmd.upmove < 0 && pm->ps->pm_type != PM_SPECTATOR)
 	{
 		pm->ps->pm_flags |= PMF_DUCKED;
 	}

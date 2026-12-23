@@ -54,7 +54,20 @@ static struct
 	int followTime;          ///< cls.realtime of the last try
 	int followedTime;        ///< cls.realtime when the right view was last there
 	int jump;                ///< frames until a jump asked for has begun
-} viewer = { qfalse, qfalse, -1, 0, 0, 0 };
+	vec3_t origin;           ///< where the last picture was taken from
+} viewer = { qfalse, qfalse, -1, 0, 0, 0, { 0.f, 0.f, 0.f } };
+
+/**
+ * @brief The game draws a scene
+ * @param[in] scene
+ */
+void CL_ViewerScene(const refdef_t *scene)
+{
+	if (!(scene->rdflags & RDF_NOWORLDMODEL))
+	{
+		VectorCopy(scene->vieworg, viewer.origin);
+	}
+}
 
 /**
  * @brief Before every frame: puts back what a jump forgets, and stops at the end
@@ -130,6 +143,20 @@ EMSCRIPTEN_KEEPALIVE void Viewer_Speed(float speed)
 }
 
 /**
+ * @brief Look at the player followed from outside. The settings are the
+ * game's own, which it guards as cheats in a match
+ * @param[in] outside
+ * @param[in] angle around the player, 0 is from behind
+ * @param[in] range
+ */
+EMSCRIPTEN_KEEPALIVE void Viewer_Outside(int outside, float angle, float range)
+{
+	Cvar_Set("cg_thirdPerson", outside ? "1" : "0");
+	Cvar_Set("cg_thirdPersonAngle", va("%f", angle));
+	Cvar_Set("cg_thirdPersonRange", va("%f", range));
+}
+
+/**
  * @brief Viewer_Follow
  * @param[in] slot the player's, or -1 for the free camera, from where the view is now
  */
@@ -197,17 +224,19 @@ EMSCRIPTEN_KEEPALIVE int Viewer_Key(const char *name, int down, int character)
 /**
  * @brief Where playback is
  * @return JSON. time and length are ms since the recording's start; slot is the
- * player in view, -1 in the free camera, and wanted the one asked for
+ * player in view, -1 in the free camera, and wanted the one asked for;
+ * origin is where the view is, in map units
  */
 EMSCRIPTEN_KEEPALIVE const char *Viewer_State(void)
 {
 	int first, last, active = cls.state == CA_ACTIVE && !viewer.jump;
 
 	SV_CL_DemoTimes(&first, &last);
-	return va("{\"active\":%i,\"time\":%i,\"length\":%i,\"slot\":%i,\"wanted\":%i,\"paused\":%i,\"ended\":%i,\"speed\":%f,\"console\":%i}",
+	return va("{\"active\":%i,\"time\":%i,\"length\":%i,\"slot\":%i,\"wanted\":%i,\"paused\":%i,\"ended\":%i,\"speed\":%f,\"console\":%i,\"origin\":[%f,%f,%f]}",
 	          active, active ? MAX(0, cl.serverTime - first) : -1, last ? last - first : 0,
 	          active && (cl.snap.ps.pm_flags & PMF_FOLLOW) ? cl.snap.ps.clientNum : -1, viewer.slot,
-	          viewer.paused, viewer.ended, com_timescale->value, Viewer_ConsoleIsOpen());
+	          viewer.paused, viewer.ended, com_timescale->value, Viewer_ConsoleIsOpen(),
+	          viewer.origin[0], viewer.origin[1], viewer.origin[2]);
 }
 
 /**

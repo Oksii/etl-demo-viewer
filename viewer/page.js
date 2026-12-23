@@ -1,6 +1,7 @@
 // A plain page to try the viewer with. gibhub has its own.
-// ?recording=<url>&map=<name>[&config=<url>][&hud=<url>&hudVersion=9][&paks=<url>&maps=<url>]
+// ?recording=<url>&map=<name>[&config=<url>][&hud=<url>][&paks=<url>&maps=<url>]
 
+import { coloredName } from './names.js';
 import { createViewer, LICENSE_URL } from './viewer.js';
 
 const query = new URLSearchParams(location.search);
@@ -52,7 +53,7 @@ try {
 		map: query.get('map'),
 		licenseAccepted: true,
 		config: query.has('config') ? await text(query.get('config')) : '',
-		hud: query.has('hud') ? { version: query.get('hudVersion') ?? 9, text: await text(query.get('hud')) } : null,
+		hud: query.has('hud') ? await text(query.get('hud')) : '',
 		volume: Number(bar.volume.value),
 		paksUrl: query.get('paks') ?? undefined,
 		mapsUrl: query.get('maps') ?? undefined,
@@ -84,11 +85,34 @@ function control(viewer) {
 		}
 	};
 	bar.play.onclick = toggle;
+	// clicked, not reached with Tab: the keys are the viewer's again
+	document.getElementById('bar').addEventListener('click', (event) => event.detail && !event.target.matches('select') && event.target.blur());
 	bar.time.oninput = () => { dragging = true; bar.clock.value = clock(bar.time.value); };
 	bar.time.onchange = () => { dragging = false; seek(Number(bar.time.value)); };
-	bar.speed.onchange = () => viewer.setSpeed(Number(bar.speed.value));
+	bar.speed.onchange = () => { viewer.setSpeed(Number(bar.speed.value)); bar.speed.blur(); };
 	bar.volume.oninput = () => { viewer.setVolume(Number(bar.volume.value)); localStorage.etlVolume = bar.volume.value; };
-	bar.player.onchange = () => { viewer.follow(Number(bar.player.value)); bar.player.blur(); };
+	const lists = document.getElementById('players');
+	bar.player.onclick = () => { lists.hidden = !lists.hidden; bar.player.blur(); };
+	document.addEventListener('pointerdown', (event) => {
+		if (!event.target.closest('#players, [name=player]')) {
+			lists.hidden = true;
+		}
+	});
+	const showPlayers = (players, wanted) => {
+		const followed = players.find(({ slot }) => slot === wanted);
+		bar.player.replaceChildren(followed ? coloredName(followed.name) : 'Follow a player');
+		for (const list of lists.children) {
+			list.querySelector('div').replaceChildren(...players.filter(({ team }) => team === list.dataset.team).map(({ slot, name }) => {
+				const button = document.createElement('button');
+				button.type = 'button';
+				button.dataset.slot = slot;
+				button.ariaPressed = slot === wanted;
+				button.append(coloredName(name));
+				button.onclick = () => { viewer.follow(slot); lists.hidden = true; button.blur(); };
+				return button;
+			}));
+		}
+	};
 	bar.camera.onclick = () => viewer.freeCamera();
 	bar.full.onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen());
 	document.addEventListener('pointerlockchange', () => { hint.hidden = !document.pointerLockElement; });
@@ -106,8 +130,8 @@ function control(viewer) {
 		}
 		const action = {
 			Space: toggle,
-			ArrowLeft: () => seek((target ?? state.time) - 10_000),
-			ArrowRight: () => seek((target ?? state.time) + 10_000),
+			ArrowLeft: () => seek((target ?? state.time) - 15_000),
+			ArrowRight: () => seek((target ?? state.time) + 15_000),
 		}[event.code];
 		if (action) {
 			event.preventDefault();
@@ -126,13 +150,19 @@ function control(viewer) {
 				bar.clock.value = `${clock(state.time)} / ${clock(state.length)}`;
 			}
 			const players = viewer.players().filter(({ team }) => team !== 'spectator');
-			const now = JSON.stringify(players);
+			const now = JSON.stringify([players, state.wanted]);
 			if (now !== list) {
 				list = now;
-				bar.player.replaceChildren(new Option('Follow a player', '-1'), ...players.map(({ slot, team, name }) => new Option(`${team === 'axis' ? 'Axis' : 'Allies'}: ${name.replace(/\^./g, '')}`, slot)));
+				showPlayers(players, state.wanted);
 			}
-			if (document.activeElement !== bar.player) {
-				bar.player.value = state.wanted;
+			if (document.activeElement !== bar.speed) {
+				const speed = String(Number(state.speed.toFixed(2)));
+				if (![...bar.speed.options].some(({ value }) => value === speed)) {
+					bar.speed.querySelector('[data-own]')?.remove(); // set with the wheel
+					bar.speed.append(new Option(`${speed}x`, speed));
+					bar.speed.lastChild.dataset.own = '';
+				}
+				bar.speed.value = speed;
 			}
 		}
 		bar.play.textContent = state.paused || state.ended ? 'Play' : 'Pause';

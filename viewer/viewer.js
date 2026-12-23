@@ -7,6 +7,7 @@
 // and the keyboard: the engine only gets commands, and movement in the free camera.
 
 import createETL from './engine/etl.js';
+import { createMemory } from './memory.js';
 import { openPak } from './pak.js';
 import { createSound } from './sound.js';
 import { load, save } from './store.js';
@@ -33,7 +34,7 @@ export async function createViewer({
 	map,
 	licenseAccepted = false,
 	config = '',
-	hud = null,
+	hud = '',
 	volume = 0.5,
 	paused = false,
 	paksUrl = PAKS,
@@ -145,11 +146,10 @@ export async function createViewer({
 		write(`/etl/${path}`, bytes);
 	}
 	pak0.mount(FS, '/etl/etmain', 'pak0.pk3');
-	// run before the renderer starts, which is when some of its settings count
-	write('/etl/legacy/etjs_defaults.cfg', config);
 	write('/home/legacy/profiles/defaultprofile.dat', 'viewer');
 	if (hud) {
-		write(`/home/legacy/profiles/viewer/huds/hud_v${Number(hud.version)}.dat`, hud.text);
+		const [, version] = hud.match(/"version"\s*:\s*(\d+)/) ?? [];
+		write(`/home/legacy/profiles/viewer/huds/hud_v${version}.dat`, hud);
 	}
 
 	const [width, height] = pixels(canvas);
@@ -179,6 +179,11 @@ export async function createViewer({
 		s_mixahead: 0.1,
 	};
 
+	// run before the renderer starts, which is when some of its settings count
+	const memory = createMemory(Object.keys(settings));
+	write('/etl/legacy/etjs_defaults.cfg', `${config}\n${memory.config()}\n`);
+	memory.restore(FS);
+
 	let closed = false;
 	Module.etjsMouse = { x: 0, y: 0 };
 	Module.etjsOnLeave = (reason) => {
@@ -205,8 +210,21 @@ export async function createViewer({
 		const now = JSON.parse(Module.UTF8ToString(Module._Viewer_State()));
 		return { ...now, active: Boolean(now.active) && target === null };
 	};
+	let watching = false;
+	const onFrame = () => {
+		if (!closed) {
+			sound.frame();
+			if (!watching && state().active) {
+				watching = true;
+				memory.watch(FS);
+			}
+			requestAnimationFrame(onFrame);
+		}
+	};
+	onFrame();
 	const input = createConsole(canvas, Module, () => camera.stop());
 	const camera = createCamera(canvas, Module, command);
+	const keys = createDemoKeys(canvas, Module, command, state);
 
 	let timer = 0;
 	const resize = () => {
@@ -247,6 +265,7 @@ export async function createViewer({
 		},
 		/** Fly from where the view is. Call it from a click or key: it takes the mouse until Esc. */
 		freeCamera() {
+			keys.inside();
 			Module._Viewer_Follow(-1);
 			camera.capture();
 		},
@@ -259,9 +278,11 @@ export async function createViewer({
 		debug: { command, stats: () => JSON.parse(Module.UTF8ToString(Module._Sys_EmscriptenStats())), pak0 },
 		close() {
 			closed = true;
+			memory.close(FS);
 			observer.disconnect();
 			input.close();
 			camera.close();
+			keys.close();
 			Module._Sys_EmscriptenPause(1);
 			sound.close();
 		},
@@ -354,6 +375,81 @@ const FLY = {
 	KeyW: 'forward', KeyS: 'back', KeyA: 'moveleft', KeyD: 'moveright', Space: 'moveup', KeyC: 'movedown', ShiftLeft: 'sprint',
 	ArrowUp: 'forward', ArrowDown: 'back', ArrowLeft: 'moveleft', ArrowRight: 'moveright',
 };
+
+const TURN = 4; // degrees and map units per key press, as in the game's demo viewer
+
+
+/**
+ * The keys of the game's own demo viewer: wheel and number pad for the speed,
+ * Enter for the view from outside, Tab for the scores, F6 for the names.
+ */
+function createDemoKeys(canvas, Module, command, state) {
+	const outside = { on: false, angle: 0, range: 80 };
+	let names = 2; // off, plain, coloured
+	let scores = false;
+	const faster = (by) => {
+		const { speed } = state();
+		Module._Viewer_Speed(Math.min(16, Math.max(0.1, Math.round((speed + by) * 10) / 10)));
+	};
+	const look = (change) => {
+		Object.assign(outside, change);
+		Module._Viewer_Outside(outside.on ? 1 : 0, outside.angle, outside.range);
+	};
+	const showScores = (on) => {
+		if (scores !== on) {
+			scores = on;
+			command(`${on ? '+' : '-'}scores`);
+		}
+	};
+	const actions = {
+		Numpad2: () => faster(state().speed > 1.1 ? -1 : -0.1),
+		Numpad4: () => faster(-0.1),
+		Numpad8: () => faster(1),
+		Numpad6: () => faster(0.1),
+		Numpad5: () => Module._Viewer_Speed(1),
+		Enter: () => state().wanted >= 0 && look({ on: !outside.on }),
+		Tab: () => showScores(true),
+		F6: () => command(`cg_drawSpectatorNames ${(names = (names + 1) % 3)}`),
+	};
+	const turns = {
+		ArrowLeft: () => look({ angle: (outside.angle + TURN) % 360 }),
+		ArrowRight: () => look({ angle: (outside.angle + 360 - TURN) % 360 }),
+		ArrowUp: () => look({ range: Math.max(TURN, outside.range - TURN) }),
+		ArrowDown: () => look({ range: Math.min(480, outside.range + TURN) }),
+	};
+
+	const listeners = new AbortController();
+	const on = (target, type, listener) => target.addEventListener(type, listener, { signal: listeners.signal, capture: true, passive: false });
+	on(window, 'keydown', (event) => {
+		const turning = outside.on && state().wanted >= 0 && turns[event.code];
+		const action = turning || actions[event.code];
+		// Tab, Enter and the arrows belong to a control that has the focus
+		const taken = /^(Numpad|F)\d$/.test(event.code) ? 'input:not([type=range]), textarea, [contenteditable]' : 'button, a, input, select, textarea, [contenteditable]';
+		if (!action || event.ctrlKey || event.altKey || event.metaKey || event.target.closest?.(taken)) {
+			return;
+		}
+		event.preventDefault();
+		event.stopImmediatePropagation();
+		if (turning || !event.repeat || /^Numpad[2468]$/.test(event.code)) {
+			action();
+		}
+	});
+	on(window, 'keyup', (event) => event.code === 'Tab' && showScores(false));
+	on(window, 'blur', () => showScores(false));
+	let turned = 0; // a touchpad sends many small ones for a notch
+	on(canvas, 'wheel', (event) => {
+		if (event.ctrlKey) {
+			return; // the browser's zoom
+		}
+		event.preventDefault();
+		turned += event.deltaMode ? Math.sign(event.deltaY) * 50 : event.deltaY;
+		if (Math.abs(turned) >= 50) {
+			faster(turned < 0 ? 0.1 : -0.1);
+			turned = 0;
+		}
+	});
+	return { inside: () => look({ on: false }), close: () => listeners.abort() };
+}
 
 /** Mouse and keys for the free camera, only while the browser has given us the mouse. */
 function createCamera(canvas, Module, command) {

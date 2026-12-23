@@ -32,7 +32,7 @@ const viewer = await createViewer({ canvas, recording: '/demo.tv_84', map: 'supp
 | `map` | its pak's name, without `.pk3` |
 | `licenseAccepted` | `true` once the visitor accepted id's licence (`LICENSE_URL`). Nothing is downloaded before |
 | `config` | text of a config, run before the renderer starts |
-| `hud` | `{ version, text }` of a `hud_v<version>.dat` |
+| `hud` | text of a `hud_v<version>.dat`. `cg_shoutcasterHud` in the config picks one from it |
 | `volume` | 0 to 1, 0.5 if not given |
 | `paused` | start paused |
 | `paksUrl`, `mapsUrl` | folders of the game's paks and of the maps, `dl.etl.lol` if not given. The server has to answer range requests and allow the page's origin |
@@ -45,7 +45,7 @@ It rejects with a `ViewerError`, whose `reason` is `license`, `webgl`, `recordin
 
 | Viewer | |
 | --- | --- |
-| `state()` | `{ active, time, length, slot, wanted, paused, ended, speed, console }`. Times are ms from the start of the recording. `slot` is the player in view, -1 in the free camera; `wanted` the one asked for. Not `active` while loading or jumping. Cheap enough for every frame |
+| `state()` | `{ active, time, length, slot, wanted, paused, ended, speed, console, origin }`. Times are ms from the start of the recording. `slot` is the player in view, -1 in the free camera; `wanted` the one asked for; `origin` is where the view is, in map units. Not `active` while loading or jumping. Cheap enough for every frame |
 | `players()` | `[{ slot, team, name }]`, names with their colour codes |
 | `play()`, `pause()` | |
 | `seek(ms)` | kept within the recording. The player in view and the pause stay |
@@ -61,6 +61,12 @@ The page owns mouse and keyboard. The engine takes them only:
 - in the free camera, while it has the mouse: WASD or arrows, Space, C, Shift
 - in the console, opened by `` ` ``, by the keys in `cl_consoleKeys` and by whatever is bound to
   `toggleconsole`
+- the keys of the game's own demo viewer, unless a control on the page has the focus: the wheel
+  over the picture and the number pad (4, 6, 8, 2, 5) for the speed, Enter for the view from
+  outside with the arrows to turn and move it, Tab for the scores, F6 for the names
+
+What someone changes or types in the console is kept in localStorage: their own settings, on top
+of `config`, and the history that the up arrow brings back. The volume is the page's to keep.
 
 ## Game files
 

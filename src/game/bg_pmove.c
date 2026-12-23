@@ -2043,7 +2043,8 @@ static void PM_CheckDuck(void)
 	}
 
 	// duck
-	if ((pm->cmd.upmove < 0 && !(pm->ps->eFlags & EF_MOUNTEDTANK) && !(pm->ps->pm_flags & PMF_LADDER))
+	// a spectator only flies down: ducking too would jolt the view
+	if ((pm->cmd.upmove < 0 && pm->ps->pm_type != PM_SPECTATOR && !(pm->ps->eFlags & EF_MOUNTEDTANK) && !(pm->ps->pm_flags & PMF_LADDER))
 	    || CHECKBITWISE(GetWeaponTableData(pm->ps->weapon)->type, WEAPON_TYPE_MORTAR | WEAPON_TYPE_SET))
 	{
 		pm->ps->pm_flags |= PMF_DUCKED;

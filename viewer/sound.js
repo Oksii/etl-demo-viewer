@@ -9,10 +9,14 @@
 const BLOCK = 512; // ~11 ms
 const AHEAD = 3; // blocks kept ready, ~32 ms: rides out a slow frame
 
+// The game mixes ahead into a ring and only moves on when it runs a frame. In a
+// hidden tab it gets hardly any, and the ring would play over and over.
+const STALLED_MS = 250;
+
 class WorkletProcessor {
 	onaudioprocess = null;
 
-	constructor(context, channels) {
+	constructor(context, channels, game) {
 		const channelData = Array.from({ length: channels }, () => new Float32Array(BLOCK));
 		const event = {
 			outputBuffer: { numberOfChannels: channels, length: BLOCK, getChannelData: (channel) => channelData[channel] },
@@ -25,7 +29,7 @@ class WorkletProcessor {
 		let wanted = 0;
 		const deliver = () => {
 			// SDL takes the first call as "sound is on" and stops trying to turn it on
-			if (context.state !== 'running') {
+			if (context.state !== 'running' || !game.steady || performance.now() - game.lastFrame > STALLED_MS) {
 				return;
 			}
 			for (; wanted > 0 && this.onaudioprocess; wanted--) {
@@ -37,8 +41,9 @@ class WorkletProcessor {
 			wanted += blocks;
 			deliver();
 		};
-		context.addEventListener('statechange', deliver);
-		this.stopListening = () => context.removeEventListener('statechange', deliver);
+		const events = [[context, 'statechange'], [game, 'awake']];
+		events.forEach(([target, type]) => target.addEventListener(type, deliver));
+		this.stopListening = () => events.forEach(([target, type]) => target.removeEventListener(type, deliver));
 	}
 
 	connect(destination) {
@@ -62,13 +67,14 @@ class WorkletProcessor {
 export async function createSound() {
 	const Context = globalThis.AudioContext ?? globalThis.webkitAudioContext;
 	if (!Context) {
-		return { sdl: {}, samples: 2048, setVolume() {}, setQuiet() {}, close() {} };
+		return { sdl: {}, samples: 2048, setVolume() {}, setQuiet() {}, frame() {}, close() {} };
 	}
 	const context = new Context({ latencyHint: 'interactive' });
 	const gain = context.createGain();
 	gain.gain.value = 1;
 	gain.connect(context.destination);
 
+	const game = Object.assign(new EventTarget(), { lastFrame: 0, steady: false });
 	let worklet = false;
 	try {
 		await context.audioWorklet.addModule(new URL('sound-worklet.js', import.meta.url));
@@ -93,7 +99,7 @@ export async function createSound() {
 				return gain;
 			}
 			if (key === 'createScriptProcessor' && worklet) {
-				return (size, inputs, outputs) => new WorkletProcessor(target, outputs);
+				return (size, inputs, outputs) => new WorkletProcessor(target, outputs, game);
 			}
 			if (key === 'close') {
 				return async () => {}; // the sound restarts with the same one
@@ -120,6 +126,17 @@ export async function createSound() {
 		setQuiet(on) {
 			quiet = on;
 			apply();
+		},
+		/** Tell it of every frame the game runs. */
+		frame() {
+			const now = performance.now();
+			// Firefox still gives a hidden tab a frame now and then: wait for the second
+			const steady = now - game.lastFrame <= STALLED_MS;
+			const woke = steady && !game.steady;
+			Object.assign(game, { lastFrame: now, steady });
+			if (woke) {
+				game.dispatchEvent(new Event('awake'));
+			}
 		},
 		close() {
 			playing = false;

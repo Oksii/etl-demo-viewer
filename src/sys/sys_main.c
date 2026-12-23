@@ -1560,6 +1560,42 @@ EMSCRIPTEN_KEEPALIVE double Sys_EmscriptenTick(void)
 	return interval / 2.0;
 }
 
+/// How far the game goes on in this frame, 0 to leave that to Com_Frame
+int sys_stepMsec = 0;
+
+/// when the browser says the picture it asks for is due
+EM_JS(double, Sys_EmscriptenPaintTime, (void), {
+	return document.timeline.currentTime || performance.now();
+});
+
+#define AWAY_MS 250.0
+
+/**
+ * @brief Works out sys_stepMsec from when the pictures are due
+ *
+ * Whole milliseconds measured whenever a frame happens to run are too coarse
+ * for a fast screen: at 500 Hz they come as 1, 2 or 3 and everything judders,
+ * and slow motion can't go below 1. So the rest is kept for the next frame.
+ *
+ * A gap (a hidden tab, a map that loads) is left out: the match stands still
+ * rather than being caught up with.
+ *
+ * @return qfalse if it is too early for another millisecond of the game
+ */
+static qboolean Sys_EmscriptenStep(void)
+{
+	static double last, rest;
+	double        due = Sys_EmscriptenPaintTime();
+	double        gap = due - last;
+
+	last  = due;
+	rest += (gap < 0.0 || gap > AWAY_MS ? sys_paintPeriodMs : gap) * (com_timescale ? com_timescale->value : 1.0);
+
+	sys_stepMsec = (int)rest;
+	rest        -= sys_stepMsec;
+	return sys_stepMsec > 0;
+}
+
 static void Sys_EmscriptenFrame(void)
 {
 	extern void wgl_Present(void);
@@ -1582,7 +1618,12 @@ static void Sys_EmscriptenFrame(void)
 	}
 	sys_lastPaintMs = now;
 
+	if (!Sys_EmscriptenStep())
+	{
+		return;
+	}
 	Sys_EmscriptenRunFrame(qtrue);
+	sys_stepMsec = 0;
 	// submit what the renderer batched and apply gamma before the browser paints
 	wgl_Present();
 

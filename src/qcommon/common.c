@@ -3409,6 +3409,15 @@ int Com_ModifyMsec(int msec)
 {
 	int clampTime;
 
+#ifdef __EMSCRIPTEN__
+	extern int sys_stepMsec;
+
+	if (sys_stepMsec > 0)
+	{
+		return sys_stepMsec;
+	}
+#endif
+
 	// modify time for debugging values
 	if (com_fixedtime->integer)
 	{

@@ -58,7 +58,10 @@ try {
 	await page.evaluateOnNewDocument(() => {
 		const { createGain } = AudioContext.prototype;
 		AudioContext.prototype.createGain = function () {
-			return (window.gainNode = createGain.call(this));
+			window.gainNode = createGain.call(this);
+			window.tap = this.createAnalyser();
+			gainNode.connect(tap);
+			return gainNode;
 		};
 	});
 	await page.goto(`${base}?${query}`);
@@ -80,7 +83,11 @@ try {
 	if (await locked()) await page.evaluate(() => document.exitPointerLock());
 	await page.evaluate(() => viewer.play());
 
-	await set('player', String(players[0].slot));
+	await page.click('[name=player]');
+	const lists = await page.$$eval('#players section', (all) => all.map((e) => [...e.querySelectorAll('button')].map((b) => [b.textContent, b.querySelector('span span')?.style.color])));
+	check('players by team, in colour', lists.every((l) => l.length) && lists.flat().length === players.length && new Set(lists.flat().map(([, c]) => c)).size > 1 && !lists.flat().some(([n]) => /\^\d/.test(n)), lists.flat().slice(0, 3));
+	await shot('players');
+	await page.click(`#players [data-slot="${players[0].slot}"]`);
 	check('follows', await until((s) => s.slot === players[0].slot, 3000), players[0]);
 	await wait(300);
 	await shot('follow');
@@ -106,6 +113,67 @@ try {
 			return (viewer.state().time - t) / (performance.now() - at);
 		});
 		check(`speed ${speed}`, Math.abs(rate / speed - 1) < 0.1, rate.toFixed(2));
+	}
+
+	const { x, y } = await page.$eval('#canvas', (e) => ({ x: e.clientWidth / 2, y: e.clientHeight / 2 }));
+	await page.mouse.move(x, y);
+	const speeds = [];
+	const speed = async () => { await wait(150); speeds.push(Math.round((await state()).speed * 10) / 10); };
+	for (const deltaY of [-120, -120, 120]) { await page.mouse.wheel({ deltaY }); await speed(); }
+	for (const key of ['Numpad8', 'Numpad4', 'Numpad2', 'Numpad5']) { await page.keyboard.press(key); await speed(); }
+	check('wheel and number pad change the speed', speeds.join(' ') === '1.1 1.2 1.1 2.1 2 1 1', speeds);
+
+	const view = async () => { await wait(400); return (await state()).origin; };
+	const apart = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
+	await page.evaluate(() => viewer.pause());
+	const eyes = await view();
+	await page.keyboard.press('Enter');
+	const behind = await view();
+	await shot('outside');
+	for (let i = 0; i < 20; i++) await page.keyboard.press('ArrowLeft');
+	const side = await view();
+	await page.keyboard.press('Enter');
+	const back = await view();
+	check('Enter looks from outside, arrows turn', apart(eyes, behind) > 30 && apart(behind, side) > 20 && apart(eyes, back) < 1, [apart(eyes, behind), apart(behind, side), apart(eyes, back)].map(Math.round));
+	await page.evaluate(() => viewer.play());
+	await page.keyboard.down('Tab');
+	await wait(500);
+	await shot('scores');
+	await page.keyboard.up('Tab');
+
+	const level = () => page.evaluate(async () => {
+		const data = new Float32Array(2048);
+		let most = 0;
+		for (let i = 0; i < 20; i++) {
+			tap.getFloatTimeDomainData(data);
+			most = Math.max(most, ...data.map(Math.abs));
+			await new Promise((r) => setTimeout(r, 50));
+		}
+		return most;
+	});
+	const heard = await level();
+	const other = await browser.newPage();
+	await other.bringToFront();
+	await wait(600);
+	const hidden = await page.evaluate(() => [document.visibilityState, viewer.state().time]);
+	const quiet = await level();
+	const later = (await state()).time;
+	await page.bringToFront();
+	await other.close();
+	const steps = await page.evaluate(async () => {
+		const out = [];
+		for (let i = 0, last = viewer.state().time; i < 60; i++) {
+			await new Promise(requestAnimationFrame);
+			const { time } = viewer.state();
+			out.push(time - last);
+			last = time;
+		}
+		return out;
+	});
+	if (hidden[0] === 'hidden') {
+		check('a hidden tab is silent and stands still, then goes on', heard > 0.001 && quiet < 0.0001 && later - hidden[1] < 50 && Math.max(...steps) < 100, { heard, quiet, moved: later - hidden[1], step: Math.max(...steps) });
+	} else {
+		console.log('     this browser does not hide tabs here');
 	}
 
 	await set('volume', '0.2', 'input');
@@ -142,11 +210,30 @@ try {
 	await shot('paused-jump');
 	await page.evaluate(() => viewer.play());
 
+	await page.keyboard.press('Enter');
+	await wait(300);
 	await page.click('[name=camera]');
 	check('free camera', await until((s) => s.slot === -1, 3000), await state());
 	await wait(300);
 	check('takes the mouse', await locked());
 	await shot('camera-before');
+	const fly = async (key) => {
+		await page.keyboard.down(key);
+		await wait(150);
+		const heights = await page.evaluate(async () => {
+			const out = [];
+			for (const start = performance.now(); performance.now() - start < 250;) {
+				await new Promise(requestAnimationFrame);
+				out.push(viewer.state().origin[2]);
+			}
+			return out;
+		});
+		await page.keyboard.up(key);
+		await wait(400);
+		return heights.at(-1) - heights[0];
+	};
+	const flown = [await fly('Space'), await fly('KeyC')];
+	check('flies up and down', flown[0] > 40 && flown[1] < -40, flown.map(Math.round));
 	await page.keyboard.down('KeyW');
 	await wait(1200);
 	await page.keyboard.up('KeyW');
@@ -164,6 +251,7 @@ try {
 		await wait(200);
 		return log.join(' ').replace(/\^./g, '');
 	};
+	check('the free camera leaves the view from outside', /is:?\s*"?0/.test(await cvar('cg_thirdPerson')));
 	const before = await state();
 	await page.keyboard.press('Backquote');
 	await wait(400);
@@ -216,8 +304,23 @@ try {
 	check('plays again after the end', await until((s) => s.active && !s.ended && s.time > 1500 && s.time < 20000, 8000), await state());
 	console.log('     blocks read but not listed', await page.evaluate(() => viewer.debug.pak0.missed().length), 'of', await page.evaluate(() => viewer.debug.pak0.used().length));
 
+	await wait(1200);
 	await page.goto(`${base}?${query}&again`);
 	console.log('     second start', await start(), 'ms');
+	const kept = await cvar('sensitivity');
+	check('remembers a cvar typed before', /is:?\s*"?7\.25/.test(kept), kept.slice(0, 120));
+	check('remembers the volume', await page.evaluate(() => Math.abs(gainNode.gain.value - 0.2) < 0.01 && document.getElementById('bar').elements.volume.value === '0.2'));
+	await page.evaluate(() => viewer.debug.command('sensitivity 3'));
+	await page.keyboard.press('Backquote');
+	await wait(300);
+	await page.keyboard.press('ArrowUp');
+	await wait(100);
+	await shot('history');
+	await page.keyboard.press('Enter');
+	await wait(200);
+	await page.keyboard.press('Backquote');
+	const again = await cvar('sensitivity');
+	check('up arrow brings back what was typed before', /is:?\s*"?7\.25/.test(again), again.slice(0, 120));
 	const fetched = await page.evaluate(() => performance.getEntriesByType('resource').filter((r) => /pk3$/.test(r.name) && !/engine/.test(r.name) && r.transferSize > 100000).map((r) => r.name));
 	check('second visit takes the paks from the browser', fetched.length === 0, fetched);
 } catch (error) {

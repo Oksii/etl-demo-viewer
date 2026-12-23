@@ -899,6 +899,9 @@ intptr_t CL_CgameSystemCalls(intptr_t *args)
 		re.SetGlobalFog(args[1], args[2], VMF(3), VMF(4), VMF(5), VMF(6));
 		return 0;
 	case CG_R_RENDERSCENE:
+#ifdef __EMSCRIPTEN__
+		CL_ViewerScene(VMA(1));
+#endif
 		re.RenderScene(VMA(1));
 		return 0;
 	case CG_R_SAVEVIEWPARMS:
