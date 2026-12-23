@@ -33,6 +33,7 @@ const viewer = await createViewer({ canvas, recording: '/demo.tv_84', map: 'supp
 | `licenseAccepted` | `true` once the visitor accepted id's licence (`LICENSE_URL`). Nothing is downloaded before |
 | `config` | text of a config, run before the renderer starts |
 | `hud` | text of a `hud_v<version>.dat`. `cg_shoutcasterHud` in the config picks one from it |
+| `teams` | the match's two: `[{ name, score, slots }]`, `slots` being their players' in the recording. The HUD shows them on the side they play; without, it says Axis and Allies |
 | `volume` | 0 to 1, 0.5 if not given |
 | `paused` | start paused |
 | `paksUrl`, `mapsUrl` | folders of the game's paks and of the maps, `dl.etl.lol` if not given. The server has to answer range requests and allow the page's origin |
@@ -63,7 +64,8 @@ The page owns mouse and keyboard. The engine takes them only:
   `toggleconsole`
 - the keys of the game's own demo viewer, unless a control on the page has the focus: the wheel
   over the picture and the number pad (4, 6, 8, 2, 5) for the speed, Enter for the view from
-  outside with the arrows to turn and move it, Tab for the scores, F6 for the names
+  outside with the arrows to turn and move it, Tab for the scores, F1 to F12 for the player the HUD
+  numbers so, a click on the picture for the next player
 
 What someone changes or types in the console is kept in localStorage: their own settings, on top
 of `config`, and the history that the up arrow brings back. The volume is the page's to keep.
@@ -76,6 +78,12 @@ read when the engine asks, which holds the picture. To make a list, play the map
 several players and take `viewer.debug.pak0.used()`. Everything but the recording is kept in
 IndexedDB. The paks are served as they were released, never changed or repacked: the licence
 asks for that.
+
+## Command maps
+
+`levelshots.py <pk3> <folder>` splits a pak of command maps (`levelshots/<map>_cc.tga`) into one
+per map, which the viewer loads over the map's own. The image takes them from
+[legacy-configs](https://github.com/Oksii/legacy-configs).
 
 ## Check
 

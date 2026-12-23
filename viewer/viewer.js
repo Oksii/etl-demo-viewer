@@ -11,6 +11,7 @@ import { createMemory } from './memory.js';
 import { openPak } from './pak.js';
 import { createSound } from './sound.js';
 import { load, save } from './store.js';
+import { createTeams, TEAM_CVARS } from './teams.js';
 
 export const LICENSE_URL = new URL('ET-EULA.txt', import.meta.url).href;
 
@@ -35,6 +36,7 @@ export async function createViewer({
 	licenseAccepted = false,
 	config = '',
 	hud = '',
+	teams = [],
 	volume = 0.5,
 	paused = false,
 	paksUrl = PAKS,
@@ -91,9 +93,12 @@ export async function createViewer({
 		return bytes;
 	};
 	const own = (file) => download(new URL(file, import.meta.url).href, 'engine', { cache: 'no-cache' });
-	const blocks = async () => {
-		const list = async (name) => (await fetch(new URL(`maps/${name}.json`, import.meta.url)).catch(() => null))?.json().catch(() => null);
-		return (await list(map)) ?? (await list('common')) ?? [];
+	const list = async (name) => (await fetch(new URL(`${name}.json`, import.meta.url)).catch(() => null))?.json().catch(() => null);
+	const blocks = async () => (await list(`maps/${map}`)) ?? (await list('maps/common')) ?? [];
+	/** A better picture of the map for the radar, where there is one. */
+	const levelshots = async () => {
+		const maps = await list('levelshots/index');
+		return maps?.includes(map) ? [['etmain/zzz_levelshots.pk3', await pak(new URL(`levelshots/${map}.pk3`, import.meta.url).href, 'engine', false)]] : [];
 	};
 
 	const { getContext } = HTMLCanvasElement.prototype;
@@ -112,13 +117,14 @@ export async function createViewer({
 		stdin: () => null,
 		locateFile: (file) => new URL(`engine/${file}`, import.meta.url).href,
 	});
-	let Module, pak0, files;
+	let Module, pak0, shots, files;
 	try {
-		[Module, pak0, ...files] = await Promise.all([
+		[Module, pak0, shots, ...files] = await Promise.all([
 			engine,
 			blocks().then((list) => openPak(`${paksUrl}pak0.pk3`, PAK0_SIZE, list, onBytes, onSize)).catch((e) => {
 				throw new ViewerError('files', e.message);
 			}),
+			levelshots(),
 			pak(`${paksUrl}pak1.pk3`, 'files', true).then((bytes) => ['etmain/pak1.pk3', bytes]),
 			pak(`${paksUrl}pak2.pk3`, 'files', true).then((bytes) => ['etmain/pak2.pk3', bytes]),
 			pak(`${mapsUrl}${map}.pk3`, 'map', false).then((bytes) => [`etmain/${map}.pk3`, bytes]),
@@ -142,7 +148,7 @@ export async function createViewer({
 		}, '');
 		FS.writeFile(path, data, { canOwn: true });
 	};
-	for (const [path, bytes] of files) {
+	for (const [path, bytes] of [...files, ...shots]) {
 		write(`/etl/${path}`, bytes);
 	}
 	pak0.mount(FS, '/etl/etmain', 'pak0.pk3');
@@ -180,7 +186,7 @@ export async function createViewer({
 	};
 
 	// run before the renderer starts, which is when some of its settings count
-	const memory = createMemory(Object.keys(settings));
+	const memory = createMemory([...Object.keys(settings), ...TEAM_CVARS]);
 	write('/etl/legacy/etjs_defaults.cfg', `${config}\n${memory.config()}\n`);
 	memory.restore(FS);
 
@@ -224,7 +230,45 @@ export async function createViewer({
 	onFrame();
 	const input = createConsole(canvas, Module, () => camera.stop());
 	const camera = createCamera(canvas, Module, command);
-	const keys = createDemoKeys(canvas, Module, command, state);
+	const players = () => Module.UTF8ToString(Module._Viewer_Players()).split('\n').filter(Boolean).map((line) => {
+		const [, slot, team, name] = line.match(/^(\d+) (\d+) (.*)$/);
+		return { slot: Number(slot), team: { 1: 'axis', 2: 'allies' }[team] ?? 'spectator', name };
+	});
+	let flying = false;
+	const follow = (slot) => {
+		flying = false;
+		camera.release();
+		Module._Viewer_Follow(slot);
+	};
+	const freeCamera = () => {
+		flying = true;
+		keys.inside();
+		Module._Viewer_Follow(-1);
+		camera.capture();
+	};
+	/** The players as the HUD lists them: F1 to F6 are Axis, F7 to F12 Allies. */
+	const bySide = (side) => players().filter(({ team }) => team === side).map(({ slot }) => slot);
+	const keys = createDemoKeys(canvas, Module, command, state, {
+		followKey(number) {
+			const slot = bySide(number > 6 ? 'allies' : 'axis')[(number - 1) % 6];
+			if (slot !== undefined) {
+				follow(slot);
+			}
+		},
+		click() {
+			const { wanted } = state();
+			if (flying && !document.pointerLockElement) {
+				freeCamera(); // Esc gave the mouse back
+				return;
+			}
+			const slots = [...bySide('axis'), ...bySide('allies')];
+			if (slots.length) {
+				follow(slots[(slots.indexOf(wanted) + 1) % slots.length]);
+			}
+		},
+	});
+	const nameTeams = createTeams(teams, command);
+	const naming = setInterval(() => state().active && nameTeams(players()), 500);
 
 	let timer = 0;
 	const resize = () => {
@@ -242,10 +286,7 @@ export async function createViewer({
 		/** { active, time, length, slot, wanted, paused, ended, speed, console }, times in ms from the start. */
 		state,
 		/** [{ slot, team, name }], names with their colour codes; team is 'axis', 'allies' or 'spectator'. */
-		players: () => Module.UTF8ToString(Module._Viewer_Players()).split('\n').filter(Boolean).map((line) => {
-			const [, slot, team, name] = line.match(/^(\d+) (\d+) (.*)$/);
-			return { slot: Number(slot), team: { 1: 'axis', 2: 'allies' }[team] ?? 'spectator', name };
-		}),
+		players,
 		play: () => setPaused(false),
 		pause: () => setPaused(true),
 		seek(ms) {
@@ -259,16 +300,9 @@ export async function createViewer({
 		},
 		setSpeed: (speed) => Module._Viewer_Speed(speed),
 		setVolume: sound.setVolume,
-		follow(slot) {
-			camera.release();
-			Module._Viewer_Follow(slot);
-		},
+		follow,
 		/** Fly from where the view is. Call it from a click or key: it takes the mouse until Esc. */
-		freeCamera() {
-			keys.inside();
-			Module._Viewer_Follow(-1);
-			camera.capture();
-		},
+		freeCamera,
 		/** The game's console, for cvars such as sensitivity. Its key works by itself. */
 		toggleConsole() {
 			camera.stop();
@@ -278,6 +312,7 @@ export async function createViewer({
 		debug: { command, stats: () => JSON.parse(Module.UTF8ToString(Module._Sys_EmscriptenStats())), pak0 },
 		close() {
 			closed = true;
+			clearInterval(naming);
 			memory.close(FS);
 			observer.disconnect();
 			input.close();
@@ -381,11 +416,11 @@ const TURN = 4; // degrees and map units per key press, as in the game's demo vi
 
 /**
  * The keys of the game's own demo viewer: wheel and number pad for the speed,
- * Enter for the view from outside, Tab for the scores, F6 for the names.
+ * Enter for the view from outside, Tab for the scores; and of its shoutcaster
+ * view: F1 to F12 as the HUD numbers the players, a click for the next one.
  */
-function createDemoKeys(canvas, Module, command, state) {
+function createDemoKeys(canvas, Module, command, state, { followKey, click }) {
 	const outside = { on: false, angle: 0, range: 80 };
-	let names = 2; // off, plain, coloured
 	let scores = false;
 	const faster = (by) => {
 		const { speed } = state();
@@ -409,7 +444,7 @@ function createDemoKeys(canvas, Module, command, state) {
 		Numpad5: () => Module._Viewer_Speed(1),
 		Enter: () => state().wanted >= 0 && look({ on: !outside.on }),
 		Tab: () => showScores(true),
-		F6: () => command(`cg_drawSpectatorNames ${(names = (names + 1) % 3)}`),
+		...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`F${i + 1}`, () => followKey(i + 1)])),
 	};
 	const turns = {
 		ArrowLeft: () => look({ angle: (outside.angle + TURN) % 360 }),
@@ -424,7 +459,7 @@ function createDemoKeys(canvas, Module, command, state) {
 		const turning = outside.on && state().wanted >= 0 && turns[event.code];
 		const action = turning || actions[event.code];
 		// Tab, Enter and the arrows belong to a control that has the focus
-		const taken = /^(Numpad|F)\d$/.test(event.code) ? 'input:not([type=range]), textarea, [contenteditable]' : 'button, a, input, select, textarea, [contenteditable]';
+		const taken = /^(Numpad|F)\d+$/.test(event.code) ? 'input:not([type=range]), textarea, [contenteditable]' : 'button, a, input, select, textarea, [contenteditable]';
 		if (!action || event.ctrlKey || event.altKey || event.metaKey || event.target.closest?.(taken)) {
 			return;
 		}
@@ -436,6 +471,7 @@ function createDemoKeys(canvas, Module, command, state) {
 	});
 	on(window, 'keyup', (event) => event.code === 'Tab' && showScores(false));
 	on(window, 'blur', () => showScores(false));
+	on(canvas, 'click', click);
 	let turned = 0; // a touchpad sends many small ones for a notch
 	on(canvas, 'wheel', (event) => {
 		if (event.ctrlKey) {

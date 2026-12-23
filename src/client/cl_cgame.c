@@ -1721,6 +1721,12 @@ void CL_SetCGameTime(void)
 	if (sv_paused->integer && cl_paused->integer && com_sv_running->integer)
 	{
 		// paused
+#ifdef __EMSCRIPTEN__
+		// our clock goes on: without this, playing on starts ahead by the whole
+		// pause, snaps back and runs out of updates until the clocks agree again
+		cl.serverTimeDelta -= cls.frametime;
+		cl.baselineDelta   -= cls.frametime;
+#endif
 		return;
 	}
 

@@ -77,11 +77,21 @@ try {
 
 	const players = (await page.evaluate(() => viewer.players())).filter((p) => p.team !== 'spectator');
 	check('lists players', players.length > 1, `${players.length}`);
-	await page.click('#canvas');
-	check('a click pauses and leaves the mouse alone', (await state()).paused === 1 || (await state()).wanted < 0, await state());
-	check('mouse is free', !(await locked()) || (await state()).wanted < 0);
-	if (await locked()) await page.evaluate(() => document.exitPointerLock());
-	await page.evaluate(() => viewer.play());
+	const order = ['axis', 'allies'].flatMap((team) => players.filter((p) => p.team === team).map((p) => p.slot));
+	const wanted = async () => { await wait(100); return (await state()).wanted; };
+	const clicked = [];
+	for (let i = 0; i <= order.length; i++) {
+		await page.click('#canvas');
+		clicked.push(await wanted());
+	}
+	check('clicks go through the players', clicked.join() === [...order, order[0]].join() && !(await locked()), clicked);
+	const pressed = [];
+	for (const key of ['F7', 'F12', 'F1', 'F5', 'F6']) {
+		await page.keyboard.press(key);
+		pressed.push(await wanted());
+	}
+	const [axis, allies] = ['axis', 'allies'].map((team) => players.filter((p) => p.team === team).map((p) => p.slot));
+	check('F keys follow as the HUD numbers them', pressed.join() === [allies[0], allies[5] ?? axis[0], axis[0], axis[4], axis[5]].join(), pressed);
 
 	await page.click('[name=player]');
 	const lists = await page.$$eval('#players section', (all) => all.map((e) => [...e.querySelectorAll('button')].map((b) => [b.textContent, b.querySelector('span span')?.style.color])));
@@ -91,14 +101,24 @@ try {
 	check('follows', await until((s) => s.slot === players[0].slot, 3000), players[0]);
 	await wait(300);
 	await shot('follow');
-	await page.click('#canvas');
+	await page.keyboard.press('Space');
 	await wait(500);
 	const paused = await state();
 	await wait(1000);
-	check('click pauses', paused.paused === 1 && !(await locked()) && Math.abs((await state()).time - paused.time) < 50, [paused.time, (await state()).time]);
-	await page.click('[name=play]');
-	await wait(1000);
-	check('button plays', (await state()).time > paused.time + 500);
+	check('Space pauses', paused.paused === 1 && !(await locked()) && Math.abs((await state()).time - paused.time) < 50, [paused.time, (await state()).time]);
+	const resumed = await page.evaluate(async () => {
+		const out = [];
+		let last = viewer.state();
+		document.getElementById('bar').elements.play.click();
+		for (const start = performance.now(); performance.now() - start < 1000;) {
+			await new Promise(requestAnimationFrame);
+			const now = viewer.state();
+			out.push(now.time - last.time);
+			last = now;
+		}
+		return out;
+	});
+	check('plays on evenly after a pause', Math.min(...resumed) >= 0 && Math.max(...resumed) < 60 && (await state()).time > paused.time + 500, [Math.min(...resumed), Math.max(...resumed)]);
 
 	// some recordings have a gap in the warmup
 	await page.evaluate(() => viewer.seek(60000));
@@ -267,6 +287,8 @@ try {
 	await page.keyboard.press('Backquote');
 	await wait(200);
 	check('` closes it', (await state()).console === 0);
+	const names = await cvar('cg_shoutcastTeamNameRed');
+	check('names the teams on their side', !query.has('teams') || names.includes(JSON.parse(query.get('teams')).find((t) => t.slots.includes(players[0].slot)).name.replace(/\^./g, '')), names.slice(0, 120));
 	const typed = await cvar('sensitivity');
 	check('a cvar typed there counts', /7\.25/.test(typed), typed.slice(0, 120));
 	await page.evaluate(() => viewer.debug.command('bind F10 toggleconsole; bind h toggleconsole'));
