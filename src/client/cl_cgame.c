@@ -1416,6 +1416,15 @@ int CL_FindIncrementThreshold(void)
 #define HALVE_TIME  100
 
 #ifdef __EMSCRIPTEN__
+/// How far behind the newest snapshot a recording starts, in ms: they come up to
+/// 60 apart. With nothing in hand everybody stands still until the next one, and
+/// the clock takes seconds to get here by itself
+#define RECORDING_HELD 75
+
+/// Snapshots until the clock is set for good: the first ones come unevenly
+#define RECORDING_SETTLES 4
+static int settling;
+
 /*
  * Follow how evenly updates arrive.
  *
@@ -1530,6 +1539,13 @@ void CL_AdjustTimeDelta(void)
 	deltaDelta = abs(newDelta - cl.serverTimeDelta);
 
 #ifdef __EMSCRIPTEN__
+	if (settling && com_sv_running->integer)
+	{
+		settling--;
+		arrivalCount       = 0;
+		cl.serverTimeDelta = newDelta - RECORDING_HELD;
+		return;
+	}
 	if (CL_FollowArrivals(newDelta))
 	{
 		return;
@@ -1541,6 +1557,13 @@ void CL_AdjustTimeDelta(void)
 		cl.baselineDelta = cl.serverTimeDelta = newDelta;
 		cl.oldServerTime = cl.snapLerp.serverTime;   // FIXME: is this a problem for cgame?
 		cl.serverTime    = cl.snapLerp.serverTime;
+#ifdef __EMSCRIPTEN__
+		if (com_sv_running->integer)
+		{
+			cl.serverTimeDelta -= RECORDING_HELD;
+			settling            = RECORDING_SETTLES;
+		}
+#endif
 
 		if (cl_showTimeDelta->integer)
 		{
@@ -1659,6 +1682,13 @@ void CL_FirstSnapshot(void)
 	// set the timedelta so we are exactly on this first frame
 	cl.baselineDelta               = cl.serverTimeDelta = cl.snap.serverTime - cls.realtime;
 	cl.oldServerTime               = cl.snap.serverTime;
+#ifdef __EMSCRIPTEN__
+	if (com_sv_running->integer)
+	{
+		cl.serverTimeDelta -= RECORDING_HELD;
+		settling            = RECORDING_SETTLES;
+	}
+#endif
 	clc.demo.timedemo.timeBaseTime = cl.snap.serverTime;
 
 	// if this is the first frame of active play,
