@@ -53,7 +53,8 @@ static struct
 	int slot;                ///< who to follow, -1 for the free camera
 	int followTime;          ///< cls.realtime of the last try
 	int followedTime;        ///< cls.realtime when the right view was last there
-} viewer = { qfalse, qfalse, -1, 0, 0 };
+	int jump;                ///< frames until a jump asked for has begun
+} viewer = { qfalse, qfalse, -1, 0, 0, 0 };
 
 /**
  * @brief Before every frame: puts back what a jump forgets, and stops at the end
@@ -62,6 +63,11 @@ void CL_ViewerFrame(void)
 {
 	int      first, last;
 	qboolean paused, following;
+
+	if (viewer.jump)
+	{
+		viewer.jump--;
+	}
 
 	if (!com_sv_running || !com_sv_running->integer || cls.state != CA_ACTIVE)
 	{
@@ -102,6 +108,7 @@ EMSCRIPTEN_KEEPALIVE void Viewer_Seek(int msec)
 
 	SV_CL_DemoTimes(&first, &last);
 	Cbuf_AddText(va("tv seek %i\n", first + MAX(0, msec)));
+	viewer.jump = 2; // the next frame runs it
 }
 
 /**
@@ -194,7 +201,7 @@ EMSCRIPTEN_KEEPALIVE int Viewer_Key(const char *name, int down, int character)
  */
 EMSCRIPTEN_KEEPALIVE const char *Viewer_State(void)
 {
-	int first, last, active = cls.state == CA_ACTIVE;
+	int first, last, active = cls.state == CA_ACTIVE && !viewer.jump;
 
 	SV_CL_DemoTimes(&first, &last);
 	return va("{\"active\":%i,\"time\":%i,\"length\":%i,\"slot\":%i,\"wanted\":%i,\"paused\":%i,\"ended\":%i,\"speed\":%f,\"console\":%i}",

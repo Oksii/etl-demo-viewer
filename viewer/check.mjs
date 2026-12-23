@@ -1,5 +1,6 @@
 // Clicks through the test page in a real browser: check.mjs [name=value ...]
-// BROWSER=chrome|firefox, SHOTS=<folder for screenshots>, BASE=<url of the page>
+// BROWSER=chrome|firefox, BROWSER_PATH=<program>, SHOTS=<folder for screenshots>, BASE=<url of the page>
+// HEADED=1 for a real window, which Firefox may need for WebGL.
 // Needs puppeteer-core, and a server that answers range requests.
 
 import puppeteer from 'puppeteer-core';
@@ -12,9 +13,10 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const browser = await puppeteer.launch({
 	browser: firefox ? 'firefox' : 'chrome',
-	executablePath: firefox ? '/usr/bin/firefox' : '/usr/bin/chromium',
+	executablePath: process.env.BROWSER_PATH ?? (firefox ? '/usr/bin/firefox' : '/usr/bin/chromium'),
 	args: firefox ? [] : ['--ignore-gpu-blocklist', '--enable-gpu', '--use-angle=gl-egl', '--mute-audio'],
 	extraPrefsFirefox: { 'media.volume_scale': '0.0' },
+	headless: !process.env.HEADED,
 	defaultViewport: { width: 1600, height: 900 },
 });
 let failed = 0;
@@ -63,6 +65,9 @@ try {
 	await page.waitForSelector('#message button');
 	check('asks for the licence, downloads nothing before', await page.evaluate(() => !performance.getEntriesByType('resource').some((r) => r.name.includes('.pk3'))));
 	await page.click('#message button');
+	await wait(700);
+	check('loading screen', await page.$eval('#loading', (e) => !e.hidden), await page.$eval('#loading', (e) => e.innerText));
+	await shot('loading');
 	console.log('     first start', await start(), 'ms');
 	await wait(1500);
 	await shot('start');
@@ -110,6 +115,14 @@ try {
 
 	const { length } = await state();
 	check('knows the length', length > 60000, `${length}`);
+	const watch = page.evaluate(() => new Promise((resolve) => {
+		const seen = [];
+		const box = document.getElementById('loading');
+		new MutationObserver(() => {
+			seen.push(box.hidden ? 'gone' : box.innerText.trim());
+			if (box.hidden) resolve(seen);
+		}).observe(box, { attributes: true });
+	}));
 	for (const to of [0.5, 0.95, 0.9, 0.3, 0.97, 0.05]) {
 		const target = Math.round(length * to);
 		await set('time', String(target));
@@ -118,6 +131,8 @@ try {
 		const back = landed && await until((s) => s.slot === players[0].slot, 5000);
 		check(`jump to ${to}`, landed && landed.ms < 3000 && back, landed ? `${landed.ms} ms, off by ${landed.time - target}, player back after ${back?.ms}` : 'never');
 	}
+	const seen = await Promise.race([watch, wait(1000)]);
+	check('a jump shows it too, and it goes', seen?.at(-1) === 'gone' && /Going to/.test(seen[0]), seen);
 	await page.evaluate(() => viewer.pause());
 	await page.evaluate((ms) => viewer.seek(ms), length / 2);
 	await wait(4000);

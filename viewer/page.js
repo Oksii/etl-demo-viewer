@@ -8,8 +8,28 @@ const canvas = document.getElementById('canvas');
 const message = document.getElementById('message');
 const hint = document.getElementById('hint');
 const bar = document.getElementById('bar').elements;
+const loading = document.getElementById('loading');
 const text = async (url) => (await fetch(url)).text();
 const clock = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
+
+function showLoading(stage, loaded, total) {
+	const bar = loading.querySelector('progress');
+	loading.hidden = false;
+	loading.classList.toggle('jump', stage === 'jump');
+	document.getElementById('stage-name').textContent = { download: 'Downloading game files', map: `Loading ${query.get('map')}`, jump: `Going to ${clock(loaded)}` }[stage];
+	document.getElementById('amount').textContent = stage === 'download' ? `${Math.round(loaded / 1e6)} of ${Math.round(total / 1e6)} MB` : '';
+	if (stage === 'download' && total) {
+		bar.max = total;
+		bar.value = loaded;
+	} else {
+		bar.removeAttribute('value');
+	}
+}
+
+function showMessage(what) {
+	loading.hidden = true;
+	message.textContent = what;
+}
 
 async function acceptLicense() {
 	if (localStorage.etlLicense === 'accepted') {
@@ -24,7 +44,8 @@ async function acceptLicense() {
 try {
 	bar.volume.value = localStorage.etlVolume ?? 0.5;
 	await acceptLicense();
-	message.textContent = 'Loading';
+	message.textContent = '';
+	showLoading('download', 0, 0);
 	const viewer = await createViewer({
 		canvas,
 		recording: query.get('recording'),
@@ -35,16 +56,14 @@ try {
 		volume: Number(bar.volume.value),
 		paksUrl: query.get('paks') ?? undefined,
 		mapsUrl: query.get('maps') ?? undefined,
-		onProgress: (loaded, total) => {
-			message.textContent = `Downloading: ${Math.round(loaded / 1e6)} of ${Math.round(total / 1e6)} MB`;
-		},
-		onError: (error) => { message.textContent = error.message; },
+		onLoading: showLoading,
+		onError: (error) => showMessage(error.message),
 		onLog: (line) => console.log(line),
 	});
 	window.viewer = viewer;
 	control(viewer);
 } catch (error) {
-	message.textContent = error.message;
+	showMessage(error.message);
 	throw error;
 }
 
@@ -54,6 +73,7 @@ function control(viewer) {
 	let target = null; // a jump under way
 	const seek = (ms) => {
 		target = Math.max(0, ms);
+		showLoading('jump', target);
 		viewer.seek(target);
 	};
 	const toggle = () => {
@@ -98,7 +118,7 @@ function control(viewer) {
 	const refresh = () => {
 		const state = viewer.state();
 		if (state.active) {
-			message.textContent = '';
+			loading.hidden = true;
 			target = null;
 			bar.time.max = state.length;
 			if (!dragging) {

@@ -38,7 +38,7 @@ export async function createViewer({
 	paused = false,
 	paksUrl = PAKS,
 	mapsUrl = MAPS,
-	onProgress = () => {},
+	onLoading = () => {},
 	onError = () => {},
 	onLog = () => {},
 }) {
@@ -54,8 +54,8 @@ export async function createViewer({
 
 	let loaded = 0;
 	let total = 0;
-	const onBytes = (bytes) => onProgress((loaded += bytes), total);
-	const onSize = (bytes) => onProgress(loaded, (total += bytes));
+	const onBytes = (bytes) => onLoading('download', (loaded += bytes), total);
+	const onSize = (bytes) => onLoading('download', loaded, (total += bytes));
 
 	const download = async (url, reason, options) => {
 		const response = await fetch(url, options).catch(() => null);
@@ -189,6 +189,8 @@ export async function createViewer({
 			setTimeout(() => onError(new ViewerError('engine', reason.replace(/\^./g, '').trim() || 'Playback stopped.')), 0);
 		}
 	};
+	onLoading('map', loaded, total);
+	await painted();
 	Module._Sys_EmscriptenPageInput();
 	Module._Viewer_Pause(paused ? 1 : 0);
 	Module.callMain([...Object.entries(settings).flatMap(([name, value]) => ['+set', name, String(value)]), '+tv', 'demo', 'recording']);
@@ -198,7 +200,11 @@ export async function createViewer({
 		Module._Sys_EmscriptenCommand(pointer);
 		Module._free(pointer);
 	};
-	const state = () => JSON.parse(Module.UTF8ToString(Module._Viewer_State()));
+	let target = null; // a jump the engine does not know of yet
+	const state = () => {
+		const now = JSON.parse(Module.UTF8ToString(Module._Viewer_State()));
+		return { ...now, active: Boolean(now.active) && target === null };
+	};
 	const input = createConsole(canvas, Module, () => camera.stop());
 	const camera = createCamera(canvas, Module, command);
 
@@ -224,7 +230,15 @@ export async function createViewer({
 		}),
 		play: () => setPaused(false),
 		pause: () => setPaused(true),
-		seek: (ms) => Module._Viewer_Seek(Math.round(ms)),
+		seek(ms) {
+			target = ms;
+			painted().then(() => {
+				if (!closed && target === ms) { // the last of several
+					target = null;
+					Module._Viewer_Seek(Math.round(ms));
+				}
+			});
+		},
 		setSpeed: (speed) => Module._Viewer_Speed(speed),
 		setVolume: sound.setVolume,
 		follow(slot) {
@@ -253,6 +267,15 @@ export async function createViewer({
 		},
 	};
 }
+
+/** Loading a map holds the page: let it show what it has to say first. */
+const painted = () => new Promise((resolve) => {
+	const timer = setTimeout(resolve, 200); // a hidden tab draws nothing
+	requestAnimationFrame(() => setTimeout(() => {
+		clearTimeout(timer);
+		resolve();
+	}, 0));
+});
 
 function pixels(canvas) {
 	const ratio = globalThis.devicePixelRatio || 1;

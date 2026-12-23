@@ -36,7 +36,7 @@ const viewer = await createViewer({ canvas, recording: '/demo.tv_84', map: 'supp
 | `volume` | 0 to 1, 0.5 if not given |
 | `paused` | start paused |
 | `paksUrl`, `mapsUrl` | folders of the game's paks and of the maps, `dl.etl.lol` if not given. The server has to answer range requests and allow the page's origin |
-| `onProgress(loaded, total)` | bytes; the total grows as sizes become known |
+| `onLoading(stage, loaded, total)` | for a loading screen. `stage` is `download`, with bytes (the total grows as sizes become known), then `map` while the map loads. Over once `state().active`. A jump loads the map again: show it from `seek` until `active` |
 | `onError(error)` | playback stopped for good |
 | `onLog(line)` | the game's console output |
 
