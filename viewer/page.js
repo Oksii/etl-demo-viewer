@@ -1,5 +1,5 @@
 // A plain page to try the viewer with. gibhub has its own.
-// ?recording=<url>[&map=<name>][&config=<url>][&hud=<url>][&teams=<json>][&paks=<url>&maps=<url>]
+// ?recording=<url>[&map=<name>][&config=<url>][&hud=<url>][&binds=<json>][&teams=<json>][&paks=<url>&maps=<url>]
 
 import { coloredName } from './names.js';
 import { createViewer, LICENSE_URL } from './viewer.js';
@@ -54,6 +54,7 @@ try {
 		licenseAccepted: true,
 		config: query.has('config') ? await text(query.get('config')) : '',
 		hud: query.has('hud') ? await text(query.get('hud')) : '',
+		binds: JSON.parse(query.get('binds') ?? '[]'),
 		teams: JSON.parse(query.get('teams') ?? '[]'),
 		volume: Number(bar.volume.value),
 		paksUrl: query.get('paks') ?? undefined,

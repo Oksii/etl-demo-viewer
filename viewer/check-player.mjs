@@ -114,8 +114,50 @@ async function play(recording) {
 	check('plays again after the end', await until((s) => s.active && !s.ended && s.time > 1500 && s.time < 10000));
 }
 
+/** With somebody else's binds and mouse. */
+async function playBound(recording) {
+	const binds = [['i', '+forward'], ['F', '+moveright'], ['MOUSE2', '+moveup'], ['g', '+activate'], ['SHIFT', '+sprint'], ['o', 'toggleconsole'], ['q', 'pausedemo'], ['u', 'fastforward 5'], ['h', 'timescale 0.5'], ['ENTER', '+scores']];
+	const page = await browser.newPage();
+	await page.evaluateOnNewDocument(() => { localStorage.etlLicense = 'accepted'; });
+	await page.goto(`${base}?${new URLSearchParams({ recording, binds: JSON.stringify(binds), config: 'data:,set sensitivity "10"', paks: '/files/', maps: '/files/' })}`);
+	const state = () => page.evaluate(() => viewer.state());
+	await page.waitForFunction(() => window.viewer?.state().active, { timeout: 60000 });
+	const press = async (key) => { await page.keyboard.press(key); await wait(300); return state(); };
+	const before = await state();
+	const skipped = await press('KeyU');
+	check('bound: fastforward', skipped.time - before.time > 4500 && skipped.time - before.time < 7000, skipped.time - before.time);
+	check('bound: timescale', (await press('KeyH')).speed === 0.5);
+	check('bound: pausedemo', Boolean((await press('KeyQ')).paused) && !(await press('KeyQ')).paused);
+	check('bound: toggleconsole', Boolean((await press('KeyO')).console) && !(await press('Backquote')).console); // an o is typed in it
+	check('bound: F is no longer the free camera', (await press('KeyF')).wanted >= 0);
+	check('bound: +activate is', (await press('KeyG')).wanted === -1);
+	const flown = async (down, up) => {
+		const from = (await state()).origin;
+		await down();
+		await wait(400);
+		await up();
+		await wait(100);
+		return (await state()).origin.map((v, i) => v - from[i]);
+	};
+	const key = (name) => flown(() => page.keyboard.down(name), () => page.keyboard.up(name));
+	const up = await flown(() => page.mouse.down({ button: 'right' }), () => page.mouse.up({ button: 'right' }));
+	const ahead = await key('KeyI');
+	const right = await key('KeyF');
+	const across = Math.abs(ahead[0] * right[0] + ahead[1] * right[1]) / Math.hypot(...ahead) / Math.hypot(...right);
+	check('bound: flies with them', up[2] > 20 && Math.hypot(...ahead) > 20 && Math.hypot(...right) > 20 && across < 0.2, { up, ahead, right });
+	const { angles } = await state();
+	await page.evaluate(() => { for (let i = 0; i < 10; i++) document.dispatchEvent(new MouseEvent('mousemove', { movementX: 20 })); });
+	await wait(200);
+	const turned = Math.abs((await state()).angles[1] - angles[1]);
+	check('bound: turns by the sensitivity', Math.abs(Math.min(turned, 360 - turned) - 200 * 10 * 0.022) < 1, turned.toFixed(1));
+}
+
 try {
-	await Promise.all(process.argv.slice(2).map((pair) => play(pair.replace(/^recording=/, ''))));
+	const recordings = process.argv.slice(2).map((pair) => pair.replace(/^recording=/, ''));
+	await Promise.all(recordings.map(play));
+	if (!process.env.FAILS) {
+		await playBound(recordings[0]);
+	}
 } catch (error) {
 	check('ran to the end', false, String(error.stack));
 }

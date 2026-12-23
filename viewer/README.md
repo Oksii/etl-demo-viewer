@@ -34,6 +34,7 @@ const viewer = await createViewer({ canvas, recording: '/demo.tv_84', map: 'supp
 | `licenseAccepted` | `true` once the visitor accepted id's licence (`LICENSE_URL`). Nothing is downloaded before |
 | `config` | text of a config, run before the renderer starts |
 | `hud` | text of a `hud_v<version>.dat`. `cg_shoutcasterHud` in the config picks one from it, `cg_altHud` for a player's demo |
+| `binds` | the visitor's own, `[[key, command]]` as `bind` has them. Heeded: moving, `+sprint`, `+activate` (the free camera), `+scores`, `toggleconsole`, `freecam`, `pausedemo`, `rewind` and `fastforward` with seconds, `timescale` with a number. A key without one keeps what it does below |
 | `teams` | the match's two: `[{ name, score, slots }]`, `slots` being their players' in the recording. The HUD shows them on the side they play; without, it says Axis and Allies |
 | `volume` | 0 to 1, 0.5 if not given |
 | `paused` | start paused |
