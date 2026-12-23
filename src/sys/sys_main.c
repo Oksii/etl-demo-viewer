@@ -1573,6 +1573,10 @@ EM_JS(double, Sys_EmscriptenPaintTime, (void), {
 
 #define AWAY_MS 250.0
 
+/// Screens faster than this get every second picture: evenly 250 on one of
+/// 500 Hz, where few computers keep up and the misses would show
+#define LEAST_GAP_MS 2.6f
+
 /**
  * @brief Works out sys_stepMsec from when the pictures are due
  *
@@ -1583,7 +1587,7 @@ EM_JS(double, Sys_EmscriptenPaintTime, (void), {
  * A gap (a hidden tab, a map that loads) is left out: the match stands still
  * rather than being caught up with.
  *
- * @return qfalse if it is too early for another millisecond of the game
+ * @return qfalse if it is too early for another picture
  */
 static qboolean Sys_EmscriptenStep(void)
 {
@@ -1596,6 +1600,10 @@ static qboolean Sys_EmscriptenStep(void)
 	sys_frameMsec += gap;
 	rest          += gap * (com_timescale ? com_timescale->value : 1.0);
 
+	if (sys_frameMsec < LEAST_GAP_MS)
+	{
+		return qfalse;
+	}
 	sys_stepMsec = (int)rest;
 	rest        -= sys_stepMsec;
 	return sys_stepMsec > 0;

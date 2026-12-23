@@ -29,7 +29,7 @@ const viewer = await createViewer({ canvas, recording: '/demo.tv_84', map: 'supp
 | --- | --- |
 | `canvas` | sized by CSS; the picture follows its size |
 | `recording` | URL, or the bytes as a `Uint8Array` |
-| `map` | its pak's name, without `.pk3` |
+| `map` | its name. The pak comes from `mapsUrl` by the name the recording gives it (`et_brewdog` is in `et_brewdog_b7.pk3`), or by the map's if it gives none |
 | `licenseAccepted` | `true` once the visitor accepted id's licence (`LICENSE_URL`). Nothing is downloaded before |
 | `config` | text of a config, run before the renderer starts |
 | `hud` | text of a `hud_v<version>.dat`. `cg_shoutcasterHud` in the config picks one from it |

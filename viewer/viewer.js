@@ -17,6 +17,8 @@ export const LICENSE_URL = new URL('ET-EULA.txt', import.meta.url).href;
 
 const PAKS = 'https://dl.etl.lol/game/et/etmain/';
 const MAPS = 'https://dl.etl.lol/maps/et/etmain/';
+/** Enough of a recording for its first message, which names the paks. */
+const START = 256 * 1024;
 // the free 2003 release and its last patch: these never change
 const PAK0_SIZE = 228138631;
 const NAME = /^[\w.+-]+$/;
@@ -28,6 +30,8 @@ export class ViewerError extends Error {
 		this.reason = reason;
 	}
 }
+
+const joined = async (parts) => new Uint8Array(await new Blob(parts).arrayBuffer());
 
 export async function createViewer({
 	canvas,
@@ -57,25 +61,39 @@ export async function createViewer({
 
 	let loaded = 0;
 	let total = 0;
-	const onBytes = (bytes) => onLoading('download', (loaded += bytes), total);
-	const onSize = (bytes) => onLoading('download', loaded, (total += bytes));
+	let failed = false;
+	const report = () => failed || onLoading('download', loaded, total);
+	const onBytes = (bytes) => { loaded += bytes; report(); };
+	const onSize = (bytes) => { total += bytes; report(); };
 
-	const download = async (url, reason) => {
+	/** onStart gets the first START bytes as soon as they are there. */
+	const download = async (url, reason, onStart = () => {}) => {
 		const response = await fetch(url).catch(() => null);
 		if (!response?.ok) {
 			throw new ViewerError(reason, `${url}: ${response ? `HTTP ${response.status}` : 'no answer'}`);
 		}
 		onSize(Number(response.headers.get('Content-Length')) || 0);
 		const parts = [];
+		let size = 0;
+		let started = false;
 		for (const reader = response.body.getReader(); ;) {
 			const { done, value } = await reader.read();
 			if (done) {
 				break;
 			}
 			parts.push(value);
+			size += value.length;
 			onBytes(value.length);
+			if (!started && size >= START) {
+				started = true;
+				onStart(await joined(parts));
+			}
 		}
-		return new Uint8Array(await new Blob(parts).arrayBuffer());
+		const bytes = await joined(parts);
+		if (!started) {
+			onStart(bytes);
+		}
+		return bytes;
 	};
 	/** A pak that is kept whole, and asked about only when it may have changed. */
 	const pak = async (url, reason, fixed) => {
@@ -91,6 +109,30 @@ export async function createViewer({
 		const bytes = await download(url, reason);
 		save([[url, { tag, bytes: bytes.slice() }]]); // the engine takes the other over
 		return bytes;
+	};
+	const start = Promise.withResolvers();
+	start.promise.catch(() => {});
+	const demo = async () => {
+		if (typeof recording === 'string') {
+			return download(recording, 'recording', start.resolve);
+		}
+		start.resolve(recording);
+		return recording;
+	};
+	/** The map's pak, by the name the recording gives it: et_brewdog is in et_brewdog_b7. None for a map of pak0's. */
+	const mapPaks = async () => {
+		const [{ FS, ...Module }, bytes] = await Promise.all([engine, start.promise]);
+		FS.writeFile('/start', bytes.subarray(0, START));
+		const path = Module.stringToNewUTF8('/start');
+		const all = Module.UTF8ToString(Module._Viewer_RecordingPaks(path)).split(' ');
+		Module._free(path);
+		FS.unlink('/start');
+		const names = all[0] ? all.filter((name) => /^etmain\/[\w.+-]+$/.test(name) && !/\/pak[012]$/.test(name)).map((name) => name.slice(7)) : [map];
+		const found = await Promise.allSettled(names.map((name) => pak(`${mapsUrl}${name}.pk3`, 'map', false).then((bytes) => [`etmain/${name}.pk3`, bytes])));
+		if (names.length && !found.some((f) => f.value)) {
+			throw found[0].reason;
+		}
+		return found.flatMap((f) => (f.value ? [f.value] : [])); // one that is missing may be some server's extra
 	};
 	const own = (file) => download(new URL(file, import.meta.url).href, 'engine');
 	const list = async (name) => (await fetch(new URL(`${name}.json`, import.meta.url)).catch(() => null))?.json().catch(() => null);
@@ -118,21 +160,22 @@ export async function createViewer({
 		stdin: () => null,
 		locateFile: (file) => new URL(`engine/${file}`, import.meta.url).href,
 	});
-	let Module, pak0, shots, files;
+	let Module, pak0, shots, mapFiles, files;
 	try {
-		[Module, pak0, shots, ...files] = await Promise.all([
+		[Module, pak0, shots, mapFiles, ...files] = await Promise.all([
 			engine,
 			blocks().then((list) => openPak(`${paksUrl}pak0.pk3`, PAK0_SIZE, list, onBytes, onSize)).catch((e) => {
 				throw new ViewerError('files', e.message);
 			}),
 			levelshots(),
+			mapPaks(),
 			pak(`${paksUrl}pak1.pk3`, 'files', true).then((bytes) => ['etmain/pak1.pk3', bytes]),
 			pak(`${paksUrl}pak2.pk3`, 'files', true).then((bytes) => ['etmain/pak2.pk3', bytes]),
-			pak(`${mapsUrl}${map}.pk3`, 'map', false).then((bytes) => [`etmain/${map}.pk3`, bytes]),
-			(typeof recording === 'string' ? download(recording, 'recording') : Promise.resolve(recording)).then((bytes) => ['legacy/tvdemos/recording.tv_84', bytes]),
+			demo().then((bytes) => ['legacy/tvdemos/recording.tv_84', bytes]),
 			...['cgame.mp.wasm32.so', 'ui.mp.wasm32.so', 'tvgame.mp.wasm32.so', 'etjs_legacy_assets.pk3'].map(async (name) => [`legacy/${name}`, await own(`engine/legacy/${name}`)]),
 		]);
 	} catch (error) {
+		failed = true; // the other downloads go on for a moment
 		sound.close();
 		throw error;
 	}
@@ -149,7 +192,7 @@ export async function createViewer({
 		}, '');
 		FS.writeFile(path, data, { canOwn: true });
 	};
-	for (const [path, bytes] of [...files, ...shots]) {
+	for (const [path, bytes] of [...files, ...mapFiles, ...shots]) {
 		write(`/etl/${path}`, bytes);
 	}
 	pak0.mount(FS, '/etl/etmain', 'pak0.pk3');

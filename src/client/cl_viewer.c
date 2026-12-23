@@ -419,4 +419,70 @@ EMSCRIPTEN_KEEPALIVE const char *Viewer_Players(void)
 	}
 	return players;
 }
+
+/**
+ * @brief The paks a recording was played with, so the page can fetch the map
+ * before the game starts: a pak is not always named after its map
+ * @param[in] path of the recording or its first part, in the page's file system
+ * @return sv_referencedPakNames: folder/name, a space between them. Empty if it doesn't say
+ */
+EMSCRIPTEN_KEEPALIVE const char *Viewer_RecordingPaks(const char *path)
+{
+	static byte data[MAX_MSGLEN];
+	static char paks[BIG_INFO_VALUE];
+	const char  key[] = "\\sv_referencedPakNames\\";
+	FILE        *file = fopen(path, "rb");
+	int         header[2];
+
+	paks[0] = '\0';
+	while (file && !paks[0] && fread(header, 4, 2, file) == 2)
+	{
+		msg_t msg;
+		int   size = LittleLong(header[1]);
+		int   cmd;
+
+		if (size < 0 || size > MAX_MSGLEN || fread(data, 1, size, file) != size)
+		{
+			break;
+		}
+		MSG_Init(&msg, data, sizeof(data));
+		msg.cursize = size;
+		MSG_Bitstream(&msg);
+		MSG_ReadLong(&msg);
+		cmd = MSG_ReadByte(&msg);
+		if (cmd == svc_gamestate)
+		{
+			MSG_ReadLong(&msg);
+			cmd = MSG_ReadByte(&msg);
+		}
+		// it is a configstring or the server command that sets one
+		while (!paks[0] && msg.readcount <= msg.cursize && (cmd == svc_configstring || cmd == svc_serverCommand))
+		{
+			const char *text, *names;
+
+			if (cmd == svc_configstring)
+			{
+				MSG_ReadShort(&msg);
+				text = MSG_ReadBigString(&msg);
+			}
+			else
+			{
+				MSG_ReadLong(&msg);
+				text = MSG_ReadString(&msg);
+			}
+			names = strstr(text, key);
+			if (names)
+			{
+				Q_strncpyz(paks, names + sizeof(key) - 1, sizeof(paks));
+				paks[strcspn(paks, "\\\"")] = '\0';
+			}
+			cmd = MSG_ReadByte(&msg);
+		}
+	}
+	if (file)
+	{
+		fclose(file);
+	}
+	return paks;
+}
 #endif
