@@ -1431,8 +1431,10 @@ int CL_FindIncrementThreshold(void)
 clientTiming_t cl_timing;
 
 static int arrivals[ARRIVALS];
+static int spacings[ARRIVALS]; ///< server time between them
 static int arrivalCount;
 static int farOff;
+static int lastTime;
 
 static int QDECL CL_CompareArrivals(const void *a, const void *b)
 {
@@ -1445,17 +1447,20 @@ static int QDECL CL_CompareArrivals(const void *a, const void *b)
  */
 static qboolean CL_FollowArrivals(int newDelta)
 {
-	int sorted[ARRIVALS];
-	int count, frame, late, target, change;
+	int sorted[ARRIVALS], ordered[ARRIVALS];
+	int count, spacing, late, target, change;
 
 	// somewhere else entirely (joined, map change, a long pause): start again
 	farOff = abs(newDelta - cl.serverTimeDelta) > HALVE_TIME ? farOff + 1 : 0;
 	if (farOff > 3 || abs(newDelta - cl.serverTimeDelta) > RESET_TIME)
 	{
 		arrivalCount = farOff = 0;
+		lastTime     = cl.snapLerp.serverTime;
 		return qfalse;
 	}
 
+	spacings[arrivalCount % ARRIVALS]   = cl.snapLerp.serverTime - lastTime;
+	lastTime                            = cl.snapLerp.serverTime;
 	arrivals[arrivalCount++ % ARRIVALS] = newDelta;
 	if (arrivalCount < 20 || !cl_smoothTime->integer)
 	{
@@ -1467,9 +1472,12 @@ static qboolean CL_FollowArrivals(int newDelta)
 	qsort(sorted, count, sizeof(int), CL_CompareArrivals);
 	late = MAX(sorted[count / 50], sorted[count / 2] - MAX_HELD);
 
-	frame = 1000 / MAX(1, cl.sv_fps);
+	// not 1000 / sv_fps: a TV recording has its updates 40 or 60 ms apart
+	Com_Memcpy(ordered, spacings, count * sizeof(int));
+	qsort(ordered, count, sizeof(int), CL_CompareArrivals);
+	spacing = ordered[(count - 1) * 9 / 10];
 	// the newest update must still be ahead of us when the next one comes
-	target         = late - frame - cl_extrapolationMargin->integer;
+	target         = late - spacing - cl_extrapolationMargin->integer;
 	cl_timing.held = sorted[count / 2] - late;
 
 	change = target - cl.serverTimeDelta;

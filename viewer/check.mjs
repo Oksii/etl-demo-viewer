@@ -75,6 +75,14 @@ try {
 	await wait(1500);
 	await shot('start');
 
+	const pace = await page.evaluate(async () => {
+		const from = [performance.now(), viewer.state().time];
+		await new Promise((r) => setTimeout(r, 4000));
+		return (viewer.state().time - from[1]) / (performance.now() - from[0]);
+	});
+	// a server at 50 frames a second records every 40 or 60 ms, not every 50
+	check('plays as fast as it was played', Math.abs(pace - 1) < 0.03, pace.toFixed(3));
+
 	const players = (await page.evaluate(() => viewer.players())).filter((p) => p.team !== 'spectator');
 	check('lists players', players.length > 1, `${players.length}`);
 	const order = ['axis', 'allies'].flatMap((team) => players.filter((p) => p.team === team).map((p) => p.slot));

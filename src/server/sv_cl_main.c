@@ -1559,6 +1559,52 @@ void SV_CL_RunFrame(void)
 	}
 }
 
+#ifdef __EMSCRIPTEN__
+/**
+ * @brief Runs a game frame for each snapshot of the recording, when it is due.
+ * They are not sv_fps apart: a server at 50 frames a second writes them every
+ * 40 or 60 ms, which steps of 50 ms split into two and "Dropped frame"
+ */
+static void SV_CL_PlaySnapshots(void)
+{
+	while (svclc.demo.playing && svclc.demo.file)
+	{
+		int step;
+
+		if (svcl.serverTime == sv.time)
+		{
+			// stay on the last picture, so the viewer can go back from there
+			if (SV_CL_DemoEnded())
+			{
+				sv.timeResidual = 0;
+				return;
+			}
+			SV_CL_ReadDemoMessage();
+			continue;
+		}
+
+		step = svcl.serverTime - sv.time;
+		if (step > sv.timeResidual)
+		{
+			return;
+		}
+		if (step > 0)
+		{
+			sv.timeResidual -= step;
+		}
+
+		svs.time                 += MAX(0, step);
+		sv.time                   = svcl.serverTime;
+		svcls.lastRunFrameTime    = sv.time;
+		svcls.lastRunFrameSysTime = Sys_Milliseconds();
+
+		Cbuf_Execute();
+		VM_Call(gvm, GAME_RUN_FRAME, sv.time);
+		SV_SendClientMessages();
+	}
+}
+#endif
+
 /**
  * @brief SV_CL_Frame
  */
@@ -1630,6 +1676,12 @@ void SV_CL_Frame(int frameMsec)
 		}
 #endif
 	}
+#ifdef __EMSCRIPTEN__
+	else if (svclc.demo.playing && svcls.firstSnap && svclc.demo.fastForwardTime <= sv.time)
+	{
+		SV_CL_PlaySnapshots();
+	}
+#endif
 	else if (svclc.demo.fastForwardTime <= sv.time)
 	{
 		// run the game simulation in chunks
@@ -1640,14 +1692,6 @@ void SV_CL_Frame(int frameMsec)
 
 			if (svclc.demo.playing && svcl.serverTime <= sv.time)
 			{
-#ifdef __EMSCRIPTEN__
-				// stay on the last picture, so the viewer can go back from there
-				if (SV_CL_DemoEnded())
-				{
-					sv.timeResidual = 0;
-					break;
-				}
-#endif
 				SV_CL_ReadDemoMessage();
 			}
 

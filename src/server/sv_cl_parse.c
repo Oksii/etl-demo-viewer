@@ -1175,6 +1175,12 @@ void SV_CL_ParseServerMessage(msg_t *msg, int headerBytes)
 
 	SV_CL_ParseBinaryMessage(msg);
 
+#ifdef __EMSCRIPTEN__
+	if (svclc.demo.playing)
+	{
+		return; // SV_CL_PlaySnapshots runs it when it is due
+	}
+#endif
 	if (svcls.TVServer && !svclc.demo.skipping)
 	{
 		SV_CL_RunFrame();
