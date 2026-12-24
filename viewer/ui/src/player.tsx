@@ -90,7 +90,7 @@ function Playing({
 	const viewer = useViewer({
 		recording: first.item.recording,
 		map: first.item.map,
-		config: `${config}\n${huds.length > 0 ? `set cg_altHud "${hud}"` : ''}`,
+		config: [config, options.settings, huds.length > 0 && `set cg_altHud "${hud}"`].filter(Boolean).join('\n'),
 		hud: hudFile,
 		binds: options.binds ?? [],
 		teams: first.item.teams ?? [],

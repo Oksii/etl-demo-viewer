@@ -47,6 +47,8 @@ export type PlayerOptions = {
 	start?: { item?: number; time?: number; slot?: number };
 	/** Text of a config, run before the renderer starts. With neither this nor a HUD, a recording gets gibhub's broadcast look. */
 	config?: string;
+	/** More lines of config, for the visitor's mouse for example. They leave the look as it is. */
+	settings?: string;
 	/** Text of a hud_v<version>.dat. */
 	hud?: string;
 	/** For a player's own demo: the HUDs in it to choose from. */

@@ -43,6 +43,7 @@ its own folder. It asks the page for nothing and calls no API: what it shows is 
 | `start` | `{ item, time, slot }`: where to begin, `item` counted from 0, `time` in ms from the start of the recording. Without one, a little before the first round |
 | `config`, `hud`, `binds`, `paksUrl`, `mapsUrl`, `onLog` | as for the viewer below |
 | | With neither `config` nor `hud`, a recording is shown as gibhub.gg's broadcasts are, by `ui/src/broadcast.cfg` and `broadcast-hud.dat`. Pass `config: ''` for the game's own look. A player's own demo has the game's |
+| `settings` | more lines of config, for the visitor's mouse for example. They leave the look as it is |
 | `huds`, `pickedHud` | for a player's own demo: the names of the HUDs in `hud` to choose from, and the one to begin with |
 | `back` | `{ href, label }`, the link in the corner |
 | `renderPreview(element, ms, wide)` | fills the card over the timeline for that moment. The element is the same every time. `wide` is for a phone, which has little height |
