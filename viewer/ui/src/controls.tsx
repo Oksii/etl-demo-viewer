@@ -1,0 +1,72 @@
+import { Maximize, Pause, Play, Volume2, VolumeX } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { keyFor } from './binds.ts';
+import { type Clock, formatMmss, useClock } from './clock.ts';
+import { IconButton } from './icon-button.tsx';
+import { KeysList } from './keys.tsx';
+import { SpeedSelect } from './select.tsx';
+import type { useViewer } from './use-viewer.ts';
+
+/** Playback, the timeline, the camera, the sound and the screen, in one row. */
+export function Controls({
+	viewer,
+	players,
+	hud,
+	onFullscreen,
+	children,
+}: {
+	viewer: ReturnType<typeof useViewer>;
+	/** The list to follow one from, where there are several. */
+	players?: ReactNode;
+	/** The choice of HUD, where there is one. */
+	hud?: ReactNode;
+	onFullscreen: () => void;
+	/** The timeline. */
+	children: ReactNode;
+}) {
+	const { clock, playback, binds, volume } = viewer;
+	return (
+		<div className="etlp-row">
+			<IconButton aria-label={playback.playing ? 'Pause' : 'Play'} onClick={viewer.toggle}>
+				{playback.playing ? <Pause size={16} /> : <Play size={16} />}
+			</IconButton>
+			<Time clock={clock} lengthMs={playback.lengthMs} />
+			<SpeedSelect speed={playback.speed} onSpeed={viewer.setSpeed} />
+			<div className="etlp-grow">{children}</div>
+			{players}
+			{hud}
+			<span className="etlp-hint">
+				<kbd>{keyFor(binds, '+activate', 'F') ?? 'Numpad Enter'}</kbd> free camera
+			</span>
+			<span className="etlp-hint">
+				<kbd>X</kbd> wallhack
+			</span>
+			<label className="etlp-volume">
+				{volume > 0 ? <Volume2 size={16} /> : <VolumeX size={16} />}
+				<input
+					type="range"
+					min={0}
+					max={1}
+					step={0.01}
+					value={volume}
+					aria-label="Volume"
+					onChange={(e) => viewer.setVolume(Number(e.target.value))}
+				/>
+			</label>
+			<KeysList onePlayer={!players} binds={binds} />
+			<IconButton aria-label="Full screen" onClick={onFullscreen}>
+				<Maximize size={16} />
+			</IconButton>
+		</div>
+	);
+}
+
+export function Time({ clock, lengthMs }: { clock: Clock; lengthMs: number }) {
+	const now = useClock(clock, 90);
+	return (
+		<span className="etlp-time">
+			{formatMmss(now)}
+			<span> / {formatMmss(lengthMs)}</span>
+		</span>
+	);
+}

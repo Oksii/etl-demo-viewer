@@ -24,7 +24,7 @@ async function play(recording) {
 	const page = await browser.newPage();
 	const log = [];
 	page.on('console', (m) => log.push(m.text()));
-	await page.evaluateOnNewDocument(() => { localStorage.etlLicense = 'accepted'; });
+	await page.evaluateOnNewDocument(() => { localStorage.setItem('demo-viewer-license', 'accepted'); });
 	await page.goto(`${base}?${new URLSearchParams({ recording, paks: '/files/', maps: '/files/' })}`);
 	const state = () => page.evaluate(() => viewer.state());
 	const until = async (test, limit = 10000) => {
@@ -37,8 +37,8 @@ async function play(recording) {
 	};
 	const shot = (name) => process.env.SHOTS && page.screenshot({ path: `${process.env.SHOTS}/${recording.replace(/.*\/|\.dm_84/g, '')}-${name}.png` });
 
-	await page.waitForFunction(() => window.viewer?.state().active || document.getElementById('message').textContent, { timeout: 60000 });
-	const message = await page.$eval('#message', (e) => e.textContent);
+	await page.waitForFunction(() => window.viewer?.state().active || document.querySelector('[role=alert]'), { timeout: 60000 });
+	const message = await page.evaluate(() => document.querySelector('[role=alert]')?.textContent ?? '');
 	if (process.env.FAILS) {
 		check('is refused', message.includes(process.env.FAILS), message);
 		return;
@@ -118,7 +118,7 @@ async function play(recording) {
 async function playBound(recording) {
 	const binds = [['i', '+forward'], ['F', '+moveright'], ['MOUSE2', '+moveup'], ['g', '+activate'], ['SHIFT', '+sprint'], ['o', 'toggleconsole'], ['q', 'pausedemo'], ['u', 'fastforward 5'], ['h', 'timescale 0.5'], ['ENTER', '+scores']];
 	const page = await browser.newPage();
-	await page.evaluateOnNewDocument(() => { localStorage.etlLicense = 'accepted'; });
+	await page.evaluateOnNewDocument(() => { localStorage.setItem('demo-viewer-license', 'accepted'); });
 	await page.goto(`${base}?${new URLSearchParams({ recording, binds: JSON.stringify(binds), config: 'data:,set sensitivity "10"', paks: '/files/', maps: '/files/' })}`);
 	const state = () => page.evaluate(() => viewer.state());
 	await page.waitForFunction(() => window.viewer?.state().active, { timeout: 60000 });
@@ -154,7 +154,10 @@ async function playBound(recording) {
 
 try {
 	const recordings = process.argv.slice(2).map((pair) => pair.replace(/^recording=/, ''));
-	await Promise.all(recordings.map(play));
+	// one at a time: a tab in the background gets no frames, and waits
+	for (const recording of recordings) {
+		await play(recording);
+	}
 	if (!process.env.FAILS) {
 		await playBound(recordings[0]);
 	}

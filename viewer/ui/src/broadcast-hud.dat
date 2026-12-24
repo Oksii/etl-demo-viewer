@@ -1,0 +1,79 @@
+{
+	"version": 9,
+	"huds": [
+		{
+			"name": "Shoutcaster_copy",
+			"parent": "Shoutcaster",
+			"components": {
+				"crosshair": {
+					"rect": {
+						"x": 0,
+						"y": 0,
+						"w": 45,
+						"h": 45
+					},
+					"style": 0,
+					"visible": true,
+					"anchor": 8,
+					"parent": {
+						"anchor": 8,
+						"component": null
+					}
+				},
+				"compass": {
+					"style": 769
+				},
+				"popupmessages1": {
+					"rect": {
+						"x": 9.49999237060547,
+						"y": 57,
+						"w": 420,
+						"h": 94
+					},
+					"style": 195,
+					"anchor": 2,
+					"parent": {
+						"anchor": 1,
+						"component": null
+					},
+					"feedStayTime": 4000,
+					"feedFadeTime": 4000
+				},
+				"scPlayerListAxis": {
+					"rect": {
+						"x": 15,
+						"y": 245,
+						"w": 142,
+						"h": 168
+					},
+					"anchor": 0,
+					"parent": {
+						"anchor": 0,
+						"component": null
+					}
+				},
+				"scPlayerListAllies": {
+					"rect": {
+						"x": -15,
+						"y": 245,
+						"w": 142,
+						"h": 168
+					},
+					"anchor": 2,
+					"parent": {
+						"anchor": 2,
+						"component": null
+					}
+				},
+				"scTeamNamesAxis": {
+					"secondaryColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+					"textStyle": 6
+				},
+				"scTeamNamesAllies": {
+					"secondaryColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+					"textStyle": 6
+				}
+			}
+		}
+	]
+}
