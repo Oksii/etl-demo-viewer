@@ -33,6 +33,7 @@
  */
 
 #include "server.h"
+#include "sv_cl_etpro.h"
 
 /**
   * @brief Dumps the current net message, prefixed by the length
@@ -434,6 +435,7 @@ static void SV_CL_SaveDemoPoint(void)
 	point->commandSequence = svclc.serverCommandSequence;
 	point->clientNum       = svclc.clientNum;
 	point->checksumFeed    = svclc.checksumFeed;
+	SV_CL_ETPro_SavePoint(point->offset);
 	Com_DPrintf("demo point %i: %i KB\n", slot, (int)(point->size * sizeof(*point->data) / 1024));
 }
 
@@ -664,6 +666,7 @@ static void SV_CL_StartAtPoint(const demoPoint_t *point)
 	FS_ConditionalRestart(svclc.checksumFeed);
 	svclc.moveDelta = qfalse;
 	SV_CL_DownloadsComplete();
+	SV_CL_ETPro_LoadPoint(point->offset);
 	Cvar_Set("cl_paused", "0");
 	svcls.fixHitch          = qfalse;
 	svcls.isGamestateParsed = svcls.isDelayed;

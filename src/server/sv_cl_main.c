@@ -33,6 +33,7 @@
  */
 
 #include "server.h"
+#include "sv_cl_etpro.h"
 
 #ifdef DEDICATED
 
@@ -1655,6 +1656,7 @@ void SV_CL_Frame(int frameMsec)
 	{
 		while (sv.time < svclc.demo.fastForwardTime && svclc.demo.file)
 		{
+			SV_CL_ETPro_SkipFrame();
 			SV_CL_ReadDemoMessage();
 			sv.time = svcl.serverTime;
 		}

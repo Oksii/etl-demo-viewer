@@ -33,6 +33,7 @@
  */
 
 #include "tvg_local.h"
+#include "tvg_etpro.h"
 #include "../game/bg_ebs.h"
 #include "../game/bg_b64.h"
 
@@ -415,6 +416,11 @@ qboolean TVG_Cmd_Score_f(gclient_t *client, tvcmd_reference_t *self)
 	if (!client)
 	{
 		return TVG_CommandsAutoUpdate(self);
+	}
+
+	if (ETPro_SendScore(client - level.clients))
+	{
+		return qtrue;
 	}
 
 	if (level.cmds.sraValid)
@@ -1593,6 +1599,11 @@ static void TVG_MasterServerCommand(char *cmd)
 	int  clientNum = 0;
 
 	if (cmd && !*cmd)
+	{
+		return;
+	}
+
+	if (!ETPro_ServerCommand(cmd, MAX_TOKEN_CHARS))
 	{
 		return;
 	}
