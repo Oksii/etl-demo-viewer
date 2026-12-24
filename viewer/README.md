@@ -34,7 +34,7 @@ const viewer = await createViewer({ canvas, recording: '/demo.tv_84', map: 'supp
 | `licenseAccepted` | `true` once the visitor accepted id's licence (`LICENSE_URL`). Nothing is downloaded before |
 | `config` | text of a config, run before the renderer starts |
 | `hud` | text of a `hud_v<version>.dat`. `cg_shoutcasterHud` in the config picks one from it, `cg_altHud` for a player's demo |
-| `binds` | the visitor's own, `[[key, command]]` as `bind` has them. Heeded: moving, `+sprint`, `+activate` (the free camera), `+scores`, `toggleconsole`, `freecam`, `pausedemo`, `rewind` and `fastforward` with seconds, `timescale` with a number. A key without one keeps what it does below |
+| `binds` | the visitor's own, `[[key, command]]` as `bind` has them. Heeded: moving, `+sprint`, `+activate` (the free camera), `+scores`, `toggleconsole`, `freecam`, `messagemode` (and 2 and 3), `pausedemo`, `rewind` and `fastforward` with seconds, `timescale` with a number. A key without one keeps what it does below |
 | `teams` | the match's two: `[{ name, score, slots }]`, `slots` being their players' in the recording. The HUD shows them on the side they play; without, it says Axis and Allies |
 | `volume` | 0 to 1, 0.5 if not given |
 | `paused` | start paused |
@@ -42,6 +42,7 @@ const viewer = await createViewer({ canvas, recording: '/demo.tv_84', map: 'supp
 | `onMap(map)` | the map's name, before its download |
 | `onLoading(stage, loaded, total)` | for a loading screen. `stage` is `download`, with bytes (the total grows as sizes become known), then `map` while the map loads. Over once `state().active`. A jump loads the map again: show it from `seek` until `active` |
 | `onError(error)` | playback stopped for good |
+| `onChat()` | the chat key was pressed: T, or what has `messagemode`. There is nobody to chat with, so it is the page's to use |
 | `phone` | `true` to take less memory, with smaller textures and no more pixels than 1080p has |
 | `onLog(line)` | the game's console output |
 
@@ -78,8 +79,8 @@ The page owns mouse and keyboard. The engine takes them only:
   over the picture and the number pad (4, 6, 8, 2, 5) for the speed, Enter for the view from
   outside with the arrows to turn and move it, Tab for the scores, F1 to F12 for the player the HUD
   numbers so, a click on the picture for the next player (in the free camera, the nearest), F or Enter on
-  the number pad for the free camera and back
-- X for players through walls and back (`r_wallhack`)
+  the number pad for the free camera and back. A click that gives the window the focus does only that
+- X for players through walls and back (`r_wallhack`), and T, which only calls `onChat`
 
 What someone changes or types in the console is kept in localStorage: their own settings, on top
 of `config`, and the history that the up arrow brings back. The volume is the page's to keep.

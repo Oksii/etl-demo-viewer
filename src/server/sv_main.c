@@ -1685,6 +1685,9 @@ void SV_Frame(int msec)
 	// allow pause if only the local client is connected
 	if (SV_CheckPaused())
 	{
+#ifdef __EMSCRIPTEN__
+		SV_CL_DemoStill();
+#endif
 		return;
 	}
 

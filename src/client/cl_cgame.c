@@ -1764,6 +1764,13 @@ void CL_SetCGameTime(void)
 		// pause, snaps back and runs out of updates until the clocks agree again
 		cl.serverTimeDelta -= cls.frametime;
 		cl.baselineDelta   -= cls.frametime;
+		cl.newSnapshots     = qfalse; // it says nothing about the clock
+		// the picture runs on to the server's last moment, which is the one
+		// another player's view comes from
+		if (cl.serverTime < cl.snap.serverTime)
+		{
+			cl.serverTime = cl.oldServerTime = MIN(cl.serverTime + cls.frametime, cl.snap.serverTime);
+		}
 #endif
 		return;
 	}

@@ -61,6 +61,7 @@ export async function createViewer({
 	onMap = () => {},
 	onLoading = () => {},
 	onError = () => {},
+	onChat = () => {},
 	onLog = () => {},
 }) {
 	if (!licenseAccepted) {
@@ -399,6 +400,10 @@ export async function createViewer({
 			}
 		},
 		toggleCamera,
+		chat() {
+			camera.stop();
+			onChat();
+		},
 	});
 	const nameTeams = createTeams(teams, command);
 	const naming = setInterval(() => state().active && nameTeams(players()), 500);
@@ -574,6 +579,7 @@ const FLY = {
 const MOVES = { '+forward': 1, '+back': 2, '+moveleft': 4, '+moveright': 8, '+moveup': 16, '+movedown': 32, '+sprint': 64 };
 const LOCK_AGAIN_MS = 1300; // Chrome refuses the mouse for that long after Esc
 
+const REFOCUS_MS = 100; // a press this soon after the window got the focus is what gave it
 const TURN = 4; // degrees and map units per key press, as in the game's demo viewer
 
 
@@ -582,10 +588,11 @@ const TURN = 4; // degrees and map units per key press, as in the game's demo vi
  * Enter for the view from outside, Tab for the scores; and of its shoutcaster
  * view: F1 to F12 as the HUD numbers the players, a click for the next one (in
  * the free camera, the nearest), F (its use key) or Enter on the number pad for
- * the free camera and back; and X for players through walls. A key the player
- * bound to one of these, or to one of the game's demo commands, does that instead.
+ * the free camera and back; X for players through walls; and T, the chat's, for
+ * whatever the page does with it. A key the player bound to one of these, or to
+ * one of the game's demo commands, does that instead.
  */
-function createDemoKeys(canvas, Module, command, state, bound, { followKey, click, toggleCamera, togglePause, skip }) {
+function createDemoKeys(canvas, Module, command, state, bound, { followKey, click, toggleCamera, togglePause, skip, chat }) {
 	const outside = { on: false, angle: 0, range: 80 };
 	let scores = ''; // the key that shows them
 	const faster = (by) => {
@@ -614,6 +621,9 @@ function createDemoKeys(canvas, Module, command, state, bound, { followKey, clic
 			'+scores': () => showScores(code),
 			'+activate': toggleCamera,
 			freecam: toggleCamera,
+			messagemode: chat,
+			messagemode2: chat,
+			messagemode3: chat,
 			pausedemo: togglePause,
 			rewind: () => skip(-value),
 			fastforward: () => skip(Number(value)),
@@ -630,6 +640,7 @@ function createDemoKeys(canvas, Module, command, state, bound, { followKey, clic
 		Tab: () => showScores('Tab'),
 		KeyF: toggleCamera,
 		KeyX: toggleWallhack,
+		KeyT: chat,
 		NumpadEnter: toggleCamera,
 		...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`F${i + 1}`, () => followKey(i + 1)])),
 	};
@@ -659,7 +670,21 @@ function createDemoKeys(canvas, Module, command, state, bound, { followKey, clic
 	});
 	on(window, 'keyup', (event) => event.code === scores && showScores(''));
 	on(window, 'blur', (event) => event.target === window && showScores('')); // not a button's
+	// the click that brings the window back is for that alone; some systems focus it only after the press
+	let focusedAt = 0;
+	let returning = false;
+	on(window, 'focus', (event) => {
+		if (event.target === window) {
+			focusedAt = performance.now();
+		}
+	});
+	on(window, 'pointerdown', (event) => {
+		returning = event.pointerType === 'mouse' && (!document.hasFocus() || performance.now() - focusedAt < REFOCUS_MS);
+	});
 	on(canvas, 'mousedown', (event) => {
+		if (returning) {
+			return;
+		}
 		const action = actionOf(bound(event) ?? '', `Mouse${event.button}`);
 		if (action) {
 			event.preventDefault();
@@ -668,7 +693,7 @@ function createDemoKeys(canvas, Module, command, state, bound, { followKey, clic
 	});
 	on(window, 'mouseup', (event) => `Mouse${event.button}` === scores && showScores(''));
 	on(canvas, 'contextmenu', (event) => bound({ type: 'mouse', button: 2 }) && event.preventDefault());
-	on(canvas, 'click', (event) => event.button === 0 && click()); // Chrome sends the others too while it has the mouse
+	on(canvas, 'click', (event) => event.button === 0 && !returning && click()); // Chrome sends the others too while it has the mouse
 	let turned = 0; // a touchpad sends many small ones for a notch
 	on(canvas, 'wheel', (event) => {
 		if (event.ctrlKey) {

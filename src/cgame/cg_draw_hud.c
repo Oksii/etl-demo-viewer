@@ -3328,10 +3328,12 @@ void CG_DrawRespawnTimer(hudComponent_t *comp)
 	vec4_t   drawColor;
 	int      reinfTime;
 
+#ifndef __EMSCRIPTEN__ // a paused recording is there to be looked at
 	if (cg_paused.integer)
 	{
 		return;
 	}
+#endif
 
 	blink            = CG_SpawnTimersText(&s, &rt, comp->style & REINFORCEMENT_TIMER_DOUBLE_DIGITS);
 	reinforceWarning = (comp->style & REINFORCEMENT_TIMER_REINFORCE_WARNING) != 0;
@@ -3365,10 +3367,12 @@ void CG_DrawSpawnTimer(hudComponent_t *comp)
 	char     *s = NULL, *rt = NULL;
 	qboolean blink;
 
+#ifndef __EMSCRIPTEN__ // a paused recording is there to be looked at
 	if (cg_paused.integer)
 	{
 		return;
 	}
+#endif
 
 	// note: pass reinforcement timer in as 's' to get the ENEMY reinforcement time
 	// FIXME: this should be refactored, this makes no sense... what even is 's'? and 'rt'?
@@ -3393,10 +3397,12 @@ void CG_DrawRoundTimer(hudComponent_t *comp)
 	qboolean sWarn = qfalse;
 	int      value;
 
+#ifndef __EMSCRIPTEN__ // a paused recording is there to be looked at
 	if (cg_paused.integer)
 	{
 		return;
 	}
+#endif
 
 	blink            = CG_SpawnTimersText(&s, &rt, comp->style & 2);
 	reinforceWarning = (comp->style & BIT(2)) != 0;

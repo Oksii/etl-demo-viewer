@@ -1527,7 +1527,11 @@ void CL_SendCmd(void)
 #endif
 
 	// don't send commands if paused
-	if (com_sv_running->integer && sv_paused->integer && cl_paused->integer)
+	if (com_sv_running->integer && sv_paused->integer && cl_paused->integer
+#ifdef __EMSCRIPTEN__
+	    && clc.reliableSequence == clc.reliableAcknowledge // SV_CL_DemoStill answers
+#endif
+	    )
 	{
 		return;
 	}

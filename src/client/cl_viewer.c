@@ -46,7 +46,6 @@ extern qboolean IN_IsConsoleKey(keyNum_t key, int character);
 
 #define END_MARGIN   150    ///< ms before the last snapshot: running out of them ends playback
 #define FOLLOW_RETRY 250
-#define FOLLOW_WAIT  1000   ///< how long a pause waits for the player to be in view
 
 static struct
 {
@@ -54,11 +53,10 @@ static struct
 	qboolean ended;
 	int slot;                ///< who to follow, -1 for the free camera
 	int followTime;          ///< cls.realtime of the last try
-	int followedTime;        ///< cls.realtime when the right view was last there
 	int jump;                ///< frames until a jump asked for has begun
 	vec3_t origin;           ///< where the last picture was taken from
 	vec3_t angles;
-} viewer = { qfalse, qfalse, -1, 0, 0, 0, { 0.f, 0.f, 0.f }, { 0.f, 0.f, 0.f } };
+} viewer = { qfalse, qfalse, -1, 0, 0, { 0.f, 0.f, 0.f }, { 0.f, 0.f, 0.f } };
 
 #define FLY_SPEED    640.f  ///< as fast as a spectator flies
 #define FLY_FASTER   2.8f   ///< and with sprint
@@ -234,10 +232,8 @@ EMSCRIPTEN_KEEPALIVE void Viewer_Turn(float yaw, float pitch)
  */
 void CL_ViewerFrame(void)
 {
-	static qboolean wasFollowing = qfalse;
-	static int      shownFrom    = 0; ///< match time from which the picture is the followed player's
-	int             first, last;
-	qboolean        paused, following, shown;
+	int      first, last;
+	qboolean paused, following;
 
 	if (viewer.jump)
 	{
@@ -246,7 +242,6 @@ void CL_ViewerFrame(void)
 
 	if (cls.state != CA_ACTIVE || !(clc.demo.playing || (com_sv_running && com_sv_running->integer)))
 	{
-		viewer.followedTime = cls.realtime;
 		return;
 	}
 
@@ -265,17 +260,6 @@ void CL_ViewerFrame(void)
 	}
 
 	following = viewer.slot < 0 ? !(cl.snap.ps.pm_flags & PMF_FOLLOW) : ((cl.snap.ps.pm_flags & PMF_FOLLOW) && cl.snap.ps.clientNum == viewer.slot);
-	// the picture runs behind what the server sent
-	if (!wasFollowing || cl.snap.serverTime < shownFrom)
-	{
-		shownFrom = cl.snap.serverTime;
-	}
-	wasFollowing = following;
-	shown        = following && cl.serverTime >= shownFrom;
-	if (shown)
-	{
-		viewer.followedTime = cls.realtime;
-	}
 	// a player in limbo can't be followed yet, so keep asking
 	if (!following && abs(cls.realtime - viewer.followTime) >= FOLLOW_RETRY)
 	{
@@ -283,8 +267,7 @@ void CL_ViewerFrame(void)
 		CL_AddReliableCommand(viewer.slot < 0 ? "follow" : va("follow %i", viewer.slot)); // without a name it stops
 	}
 
-	// paused, the server takes no commands and the picture stays: first let it follow
-	paused = viewer.ended || (viewer.paused && (shown || cls.realtime - viewer.followedTime > FOLLOW_WAIT));
+	paused = viewer.paused || viewer.ended;
 	if (paused != (cl_paused->integer != 0))
 	{
 		Cvar_Set("cl_paused", paused ? "1" : "0");
@@ -350,9 +333,8 @@ EMSCRIPTEN_KEEPALIVE void Viewer_Outside(int outside, float angle, float range)
  */
 EMSCRIPTEN_KEEPALIVE void Viewer_Follow(int slot)
 {
-	viewer.slot         = slot < MAX_CLIENTS ? slot : -1;
-	viewer.followTime   = cls.realtime - FOLLOW_RETRY;
-	viewer.followedTime = cls.realtime;
+	viewer.slot       = slot < MAX_CLIENTS ? slot : -1;
+	viewer.followTime = cls.realtime - FOLLOW_RETRY;
 
 	if (viewer.slot >= 0)
 	{

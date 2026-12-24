@@ -109,11 +109,38 @@ try {
 	check('follows', await until((s) => s.slot === players[0].slot, 3000), players[0]);
 	await wait(300);
 	await shot('follow');
+	// some recordings have a gap in the warmup; and nobody can follow who waits to respawn, as many do at 60 s
+	await page.evaluate(() => viewer.seek(63000));
+	await wait(100);
+	await until((s) => s.active && s.time > 63000 && s.slot === players[0].slot);
 	await page.keyboard.press('Space');
 	await wait(500);
 	const paused = await state();
 	await wait(1000);
 	check('Space pauses', paused.paused === 1 && !(await locked()) && Math.abs((await state()).time - paused.time) < 50, [paused.time, (await state()).time]);
+	const switched = [];
+	for (let i = 0; i < 4; i++) {
+		const { wanted, time } = await state();
+		await page.click('#canvas');
+		const there = await until((s) => s.wanted !== wanted && s.slot === s.wanted, 1000);
+		switched.push([there?.ms ?? 'never', (await state()).time - time]);
+		await shot(`paused-player-${i}`);
+	}
+	check('changes player while paused, in the same moment', switched.every(([ms, moved]) => ms < 500 && moved === 0), switched);
+	await page.keyboard.down('Tab');
+	await wait(300);
+	await shot('paused-scores');
+	await page.keyboard.up('Tab');
+	const { wanted: followed } = await state();
+	await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+	await page.evaluate(() => {
+		const canvas = document.getElementById('canvas');
+		canvas.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'mouse', bubbles: true }));
+		canvas.click();
+	});
+	check('the click that focuses the window changes nothing', (await state()).wanted === followed);
+	await page.evaluate((s) => viewer.follow(s), players[0].slot);
+	await until((s) => s.slot === players[0].slot, 1000);
 	const resumed = await page.evaluate(async () => {
 		const out = [];
 		let last = viewer.state();
@@ -128,10 +155,6 @@ try {
 	});
 	check('plays on evenly after a pause', Math.min(...resumed) >= 0 && Math.max(...resumed) < 60 && (await state()).time > paused.time + 500, [Math.min(...resumed), Math.max(...resumed)]);
 
-	// some recordings have a gap in the warmup
-	await page.evaluate(() => viewer.seek(60000));
-	await wait(100);
-	await until((s) => s.active && s.time > 60000);
 	for (const speed of [0.5, 2, 4, 8, 1]) {
 		await set('speed', String(speed));
 		await wait(400);

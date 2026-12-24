@@ -522,6 +522,24 @@ void SV_CL_DemoMoveViewer(const vec3_t origin)
 }
 
 /**
+ * @brief While paused: answers the viewer's commands (another player, the
+ * scores) with a snapshot of the same moment of the match
+ */
+void SV_CL_DemoStill(void)
+{
+	client_t *cl = &svs.clients[0];
+
+	if (!svclc.demo.playing || sv.state != SS_GAME || cl->state != CS_ACTIVE || cl->stillCommand == cl->lastClientCommand
+	    || cl->netchan.unsentFragments || cl->netchan_start_queue)
+	{
+		return;
+	}
+	cl->stillCommand = cl->lastClientCommand;
+	VM_Call(gvm, GAME_RUN_FRAME, sv.time);
+	SV_SendClientSnapshot(cl);
+}
+
+/**
  * @brief SV_CL_DemoEnded
  * @return qtrue once the last snapshot was read
  */

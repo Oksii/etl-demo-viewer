@@ -229,6 +229,9 @@ typedef struct client_s
 	usercmd_t lastUsercmd;
 	int lastMessageNum;                     ///< for delta compression
 	int lastClientCommand;                  ///< reliable client message sequence
+#ifdef __EMSCRIPTEN__
+	int stillCommand;                       ///< the last one SV_CL_DemoStill answered
+#endif
 	char lastClientCommandString[MAX_STRING_CHARS];
 	sharedEntity_t *gentity;                ///< SV_GentityNum(clientnum)
 	char name[MAX_NAME_LENGTH];             ///< extracted from userinfo, high bits masked
@@ -946,6 +949,7 @@ void SV_CL_Skip_f(void);
 void SV_CL_LinkSnapshotEntities(void);
 void SV_CL_SeekDemo(int time);
 void SV_CL_DemoTimes(int *first, int *last);
+void SV_CL_DemoStill(void);
 qboolean SV_CL_DemoEnded(void);
 void SV_CL_WriteDemoMessage(msg_t *msg, int headerBytes);
 void SV_CL_ReadDemoMessage(void);
