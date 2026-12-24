@@ -50,11 +50,12 @@ It rejects with a `ViewerError`, whose `reason` is `license`, `webgl`, `recordin
 
 | Viewer | |
 | --- | --- |
-| `state()` | `{ active, time, length, slot, wanted, paused, ended, speed, console, origin, angles, outside, scores, wallhack }`. Times are ms from the start of the recording. `slot` is the player in view, -1 in the free camera; `wanted` the one asked for; `origin` is where the view is, in map units, `angles` its pitch and yaw. Not `active` while loading or jumping. Cheap enough for every frame |
+| `state()` | `{ active, time, length, slot, wanted, paused, ended, speed, console, origin, angles, scores, wallhack }`. Times are ms from the start of the recording. `slot` is the player in view, -1 in the free camera; `wanted` the one asked for; `origin` is where the view is, in map units, `angles` its pitch and yaw. Not `active` while loading or jumping. Cheap enough for every frame |
 | `players()` | `[{ slot, team, name }]`, names with their colour codes |
 | `play()`, `pause()` | |
 | `seek(ms)` | kept within the recording. The player in view and the pause stay |
 | `setSpeed(speed)` | 0.1 to 16 |
+| `setMaxFps(fps)` | at most so many pictures a second, 0 for as many as the screen shows |
 | `setVolume(volume)` | 0 to 1 |
 | `setHud(name)` | for a player's demo: one of the `hud` file's, or `0` for the game's. The page's to keep |
 | `follow(slot)` | |
@@ -63,7 +64,6 @@ It rejects with a `ViewerError`, whose `reason` is `license`, `webgl`, `recordin
 | `followNext(step)`, `followNearest()` | the player that many further on in the HUD's order; the one closest to the free camera |
 | `fly(forward, right, up)` | for a touch screen: moves the free camera until told otherwise, each -1 to 1 |
 | `turn(right, down)` | turns the free camera, in degrees |
-| `toggleOutside()`, `turnOutside(angle, times)` | the view from outside; degrees around the player, and how many times as far away |
 | `toggleScores()`, `toggleWallhack()` | as Tab and X do |
 | `toggleConsole()` | the game's console |
 | `close()` | stops the picture and the sound. Load the page again for another recording |

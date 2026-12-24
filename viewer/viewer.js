@@ -412,7 +412,7 @@ export async function createViewer({
 	observer.observe(canvas);
 
 	return {
-		/** { active, time, length, slot, wanted, paused, ended, speed, console, outside, scores, wallhack }, times in ms from the start. */
+		/** { active, time, length, slot, wanted, paused, ended, speed, console, scores, wallhack }, times in ms from the start. */
 		state,
 		/** [{ slot, team, name }], names with their colour codes; team is 'axis', 'allies' or 'spectator'. */
 		players,
@@ -420,6 +420,8 @@ export async function createViewer({
 		pause: () => setPaused(true),
 		seek,
 		setSpeed: (speed) => Module._Viewer_Speed(speed),
+		/** At most so many pictures a second, 0 for as many as the screen shows. */
+		setMaxFps: (fps) => Module._Sys_EmscriptenMaxFps(fps),
 		setVolume: sound.setVolume,
 		/** One of the hud file's by its name, or one of the game's by its number. Not the shoutcaster's. */
 		setHud: (name) => command(`cg_altHud "${name.replaceAll('"', '')}"`),
@@ -435,9 +437,6 @@ export async function createViewer({
 		fly: (forward, right, up) => Module._Viewer_Stick(forward, right, up),
 		/** Turns the free camera by degrees to the right and down. */
 		turn: (right, down) => Module._Viewer_Turn(-right, down),
-		toggleOutside: keys.toggleOutside,
-		/** Moves the view from outside: degrees around the player, and how many times as far away. */
-		turnOutside: keys.turnOutside,
 		toggleScores: keys.toggleScores,
 		toggleWallhack: keys.toggleWallhack,
 		/** The game's console, for cvars such as sensitivity. Its key works by itself. */
@@ -684,11 +683,9 @@ function createDemoKeys(canvas, Module, command, state, bound, { followKey, clic
 	});
 	return {
 		inside: () => look({ on: false }),
-		toggleOutside,
-		turnOutside: (angle, times) => look({ angle: (outside.angle + 360 + angle) % 360, range: Math.min(480, Math.max(40, outside.range * times)) }),
 		toggleScores: () => showScores(scores ? '' : 'page'),
 		toggleWallhack,
-		state: () => ({ outside: outside.on, scores: Boolean(scores), wallhack }),
+		state: () => ({ scores: Boolean(scores), wallhack }),
 		close: () => listeners.abort(),
 	};
 }

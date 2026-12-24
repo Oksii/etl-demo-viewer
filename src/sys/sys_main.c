@@ -1577,6 +1577,18 @@ EM_JS(double, Sys_EmscriptenPaintTime, (void), {
 /// 500 Hz, where few computers keep up and the misses would show
 #define LEAST_GAP_MS 2.6f
 
+static float sys_leastGapMs = LEAST_GAP_MS;
+
+/**
+ * @brief Draws no more pictures a second than this, which keeps a phone cool
+ * @param[in] fps 0 for as many as the screen shows
+ */
+EMSCRIPTEN_KEEPALIVE void Sys_EmscriptenMaxFps(int fps)
+{
+	// a little less than the time between two: a screen's own are never exact
+	sys_leastGapMs = fps > 0 ? MAX(LEAST_GAP_MS, 880.f / fps) : LEAST_GAP_MS;
+}
+
 /**
  * @brief Works out sys_stepMsec from when the pictures are due
  *
@@ -1600,7 +1612,7 @@ static qboolean Sys_EmscriptenStep(void)
 	sys_frameMsec += gap;
 	rest          += gap * (com_timescale ? com_timescale->value : 1.0);
 
-	if (sys_frameMsec < LEAST_GAP_MS)
+	if (sys_frameMsec < sys_leastGapMs)
 	{
 		return qfalse;
 	}
