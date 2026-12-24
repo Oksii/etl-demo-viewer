@@ -1,2 +1,5 @@
 node_modules
 dist
+# ignored for the rest of the repository
+!package.json
+!package-lock.json

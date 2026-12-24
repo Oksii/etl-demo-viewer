@@ -1,0 +1,27 @@
+{
+	"name": "etl-demo-viewer-ui",
+	"private": true,
+	"type": "module",
+	"license": "GPL-3.0-or-later",
+	"scripts": {
+		"build": "tsc && node build.mjs",
+		"test": "node --test",
+		"format": "prettier --write .",
+		"format:check": "prettier --check ."
+	},
+	"dependencies": {
+		"@base-ui/react": "^1.10.0",
+		"clsx": "^2.1.1",
+		"lucide-react": "^1.96.0",
+		"react": "^19.3.1",
+		"react-dom": "^19.3.1"
+	},
+	"devDependencies": {
+		"@types/node": "^24.19.0",
+		"@types/react": "^19.3.0",
+		"@types/react-dom": "^19.3.0",
+		"esbuild": "^0.28.2",
+		"prettier": "^3.8.1",
+		"typescript": "~5.9.3"
+	}
+}
