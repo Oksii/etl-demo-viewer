@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Collects a build into the folder a website serves: pack.py <build folder> <out folder> [version]
 
-The mod's own files (menus, HUD graphics, scripts) go in a pak, as ET: Legacy's
-release has them. Dates are fixed, so the same files give the same pak.
+The interface has to be built before (ui/dist). The mod's own files (menus, HUD
+graphics, scripts) go in a pak, as ET: Legacy's release has them. Dates are fixed,
+so the same files give the same pak.
 """
 import json
 import os
@@ -13,9 +14,10 @@ import zipfile
 build, out = sys.argv[1:3]
 version = sys.argv[3] if len(sys.argv) > 3 else "dev"
 here = os.path.dirname(os.path.abspath(__file__))
-SKIP = {"index.html", "page.js", "names.js"} if version != "dev" else set()
+SKIP = {"ui"} | ({"index.html", "page.js"} if version != "dev" else set())
 
 shutil.copytree(here, out, dirs_exist_ok=True, ignore=lambda folder, names: [n for n in names if n.startswith("Dockerfile") or n.endswith((".py", ".md", ".mjs")) or n in SKIP])
+shutil.copytree(f"{here}/ui/dist", out, dirs_exist_ok=True)
 os.makedirs(f"{out}/engine/legacy", exist_ok=True)
 for name in ("etl.js", "etl.wasm"):
     shutil.copy(f"{build}/{name}", f"{out}/engine/{name}")

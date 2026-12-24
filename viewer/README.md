@@ -1,7 +1,8 @@
 # ETL demo viewer
 
-ET: Legacy's own client, built for the browser, playing ETLTV recordings (`.tv_84`) and
-players' own demos (`.dm_84`) on a canvas.
+ET: Legacy's own client, built for the browser, playing ETLTV recordings (`.tv_84`, those of
+ETPro too) and players' own demos (`.dm_84`). It comes with a player to put in a page, and
+without one for those who make their own controls.
 It is a fork of ET: Legacy 2.86.2 with the WebAssembly port of
 [etjs](https://github.com/patryk-hd/etlegacy); what it adds is in this folder,
 `src/client/cl_viewer.c`, and the seeking in `src/server/sv_cl_demo.c`. GPLv3 like the rest.
@@ -18,7 +19,61 @@ docker build -f viewer/Dockerfile -t etl-demo-viewer .
 static files. `index.html` and `page.js`, a plain page to try it with, are in local builds
 only (`pack.py` without a version). Serve each build from a folder of its own, for browsers to keep.
 
-## Use
+The player's interface is in `ui/`. `pack.py` takes it from `ui/dist`, so without Docker it has to
+be built first: `npm ci && npm run build` in `ui/`.
+
+## The player
+
+```js
+import { mountPlayer } from './player.js';
+
+const player = mountPlayer(element, {
+	playlist: [{ recording: '/demo.tv_84', map: 'supply' }],
+	back: { href: '/matches/1', label: 'Back to the match' },
+});
+```
+
+It fills the element, which needs a height, and does the rest: the licence, the loading screen, the
+controls, the keys, full screen and phones. `player.js` loads its styles, the viewer and the engine from
+its own folder. It asks the page for nothing and calls no API: what it shows is in the options.
+
+| Option | |
+| --- | --- |
+| `playlist` | the recordings, or functions that give a promise of one, called when its turn comes. One is played: `start.item`, or the first |
+| `start` | `{ item, time, slot }`: where to begin, `time` in ms from the start of the recording. Without one, a little before the first round |
+| `config`, `hud`, `binds`, `paksUrl`, `mapsUrl`, `onLog` | as for the viewer below |
+| | With neither `config` nor `hud`, a recording is shown as gibhub.gg's broadcasts are, by `ui/src/broadcast.cfg` and `broadcast-hud.dat`. Pass `config: ''` for the game's own look. A player's own demo has the game's |
+| `huds`, `pickedHud` | for a player's own demo: the names of the HUDs in `hud` to choose from, and the one to begin with |
+| `back` | `{ href, label }`, the link in the corner |
+| `renderPreview(element, ms, wide)` | fills the card over the timeline for that moment. The element is the same every time. `wide` is for a phone, which has little height |
+| `onChange({ item, time, slot })` | every five seconds, and with every other player. The slot is `null` in the free camera |
+| `onReady(viewer)` | the viewer itself, once it plays |
+
+| Recording | |
+| --- | --- |
+| `recording`, `map`, `teams` | as for the viewer below |
+| `image` | a picture for behind the loading screen |
+| `bytes` | its size, for the loading screen to tell the game's own files from it |
+| `rounds` | `[{ number, startMs, endMs }]`, marked on the timeline |
+| `events` | `[{ ms, team, kind }]`, marked there too. `kind` is `kill` or `objective`. `team` is 0 for the first of `teams`, 1 for the second, whichever side they play, or `null` |
+| `playerNames` | names in place of those in the game, by slot: `{ 3: '^1Red^7Name' }` |
+
+All times are ms from the start of the recording.
+
+`player.update(item, { rounds, events, playerNames })` gives what was not known at first, or has
+changed. `player.unmount()` takes the player away. The engine starts once in a page: load the page
+again to play another recording.
+
+The colours are CSS variables, set on the element or anything around it: `--etlp-accent`,
+`--etlp-accent-text`, `--etlp-surface`, `--etlp-surface-hover`, `--etlp-line`, `--etlp-track`,
+`--etlp-round`, `--etlp-text`, `--etlp-text-soft`, `--etlp-text-faint`, `--etlp-team-first`,
+`--etlp-team-second` and `--etlp-objective`. The font is the page's. Every class of the player's
+starts with `etlp`.
+
+The volume, the picture rate, the HUD and the accepted licence are kept in localStorage, under
+`demo-viewer-`. The licences of what is bundled in `player.js` are in `player-licences.txt`.
+
+## The viewer alone
 
 ```js
 import { createViewer, LICENSE_URL } from './viewer.js';
@@ -107,3 +162,4 @@ per map, which the viewer loads over the map's own. The image takes them from
 
 `BROWSER=chrome|firefox node viewer/check.mjs` clicks through the test page, and
 `viewer/check-player.mjs` plays players' demos on it: `recording=<url>` for each.
+`viewer/check-ui.mjs` mounts the player in a page with styles of its own, and on a phone.

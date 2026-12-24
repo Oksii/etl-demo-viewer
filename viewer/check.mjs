@@ -40,18 +40,35 @@ try {
 	};
 	const shot = (name) => process.env.SHOTS && page.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
 	const locked = () => page.evaluate(() => Boolean(document.pointerLockElement));
-	const set = (name, value, type = 'change') => page.evaluate((name, value, type) => {
-		const control = document.getElementById('bar').elements[name];
-		control.value = value;
-		control.dispatchEvent(new Event(type));
-	}, name, value, type);
+	const wake = async () => { await page.mouse.move(800, 300); await page.mouse.move(810, 310); await wait(200); }; // the bar goes when the mouse rests
+	const press = async (name) => { await wake(); await page.click(`.etlp [aria-label="${name}"]`); };
+	const setSpeed = async (speed) => {
+		await press('Speed');
+		await page.waitForSelector('[role=option]');
+		await wait(200);
+		for (const option of await page.$$('[role=option]')) {
+			if (await option.evaluate((e) => e.textContent) === `${speed}×`) {
+				await option.click();
+				return;
+			}
+		}
+	};
+	// clicks the timeline there, and says which moment that was
+	const jumpTo = async (part) => {
+		await wake();
+		const { left, top, width } = await page.$eval('.etlp-timeline', (e) => e.getBoundingClientRect().toJSON());
+		const x = Math.round(left + width * part);
+		await page.mouse.click(x, top + 32);
+		await page.mouse.move(810, 310);
+		return ((x - left) / width) * (await state()).length;
+	};
 
 	const start = async () => {
 		const begun = Date.now();
 		const ready = await page.waitForFunction(() => window.viewer?.state().active, { timeout: 60000 }).catch(() => null);
 		if (!ready) {
 			console.log(log.slice(-25).join('\n'));
-			throw new Error(`never played: ${await page.$eval('#message', (e) => e.textContent)}`);
+			throw new Error(`never played: ${await page.$eval('.etlp', (e) => e.innerText)}`);
 		}
 		return Date.now() - begun;
 	};
@@ -65,11 +82,11 @@ try {
 		};
 	});
 	await page.goto(`${base}?${query}`);
-	await page.waitForSelector('#message button');
+	await page.waitForSelector('.etlp-accept');
 	check('asks for the licence, downloads nothing before', await page.evaluate(() => !performance.getEntriesByType('resource').some((r) => r.name.includes('.pk3'))));
-	await page.click('#message button');
+	await page.click('.etlp-accept');
 	await wait(700);
-	check('loading screen', await page.$eval('#loading', (e) => !e.hidden), await page.$eval('#loading', (e) => e.innerText));
+	check('loading screen', await page.$eval('.etlp-cover', (e) => e.innerText.startsWith('Downloading')), await page.$eval('.etlp-cover', (e) => e.innerText));
 	await shot('loading');
 	console.log('     first start', await start(), 'ms');
 	await wait(1500);
@@ -112,11 +129,12 @@ try {
 	const [axis, allies] = ['axis', 'allies'].map((team) => players.filter((p) => p.team === team).map((p) => p.slot));
 	check('F keys follow as the HUD numbers them', pressed.join() === [allies[0], allies[5] ?? axis[0], axis[0], axis[4], axis[5]].join(), pressed);
 
-	await page.click('[name=player]');
-	const lists = await page.$$eval('#players section', (all) => all.map((e) => [...e.querySelectorAll('button')].map((b) => [b.textContent, b.querySelector('span span')?.style.color])));
+	await press('Player');
+	await page.waitForSelector('.etlp-players');
+	const lists = await page.$$eval('.etlp-players section', (all) => all.map((e) => [...e.querySelectorAll('button')].map((b) => [b.querySelector('.etlp-name').textContent, b.querySelector('.etlp-name span')?.style.color])));
 	check('players by team, in colour', lists.every((l) => l.length) && lists.flat().length === players.length && new Set(lists.flat().map(([, c]) => c)).size > 1 && !lists.flat().some(([n]) => /\^\d/.test(n)), lists.flat().slice(0, 3));
 	await shot('players');
-	await page.click(`#players [data-slot="${players[0].slot}"]`);
+	await page.click(`.etlp-players [data-slot="${players[0].slot}"]`);
 	check('follows', await until((s) => s.slot === players[0].slot, 3000), players[0]);
 	await wait(300);
 	await shot('follow');
@@ -169,7 +187,7 @@ try {
 	const resumed = await page.evaluate(async () => {
 		const out = [];
 		let last = viewer.state();
-		document.getElementById('bar').elements.play.click();
+		document.querySelector('.etlp [aria-label=Play]').click();
 		for (const start = performance.now(); performance.now() - start < 1000;) {
 			await new Promise(requestAnimationFrame);
 			const now = viewer.state();
@@ -181,7 +199,7 @@ try {
 	check('plays on evenly after a pause', Math.min(...resumed) >= 0 && Math.max(...resumed) < 60 && (await state()).time > paused.time + 500, [Math.min(...resumed), Math.max(...resumed)]);
 
 	for (const speed of [0.5, 2, 4, 8, 1]) {
-		await set('speed', String(speed));
+		await setSpeed(speed);
 		await wait(400);
 		const rate = await page.evaluate(async () => {
 			const [t, at] = [viewer.state().time, performance.now()];
@@ -201,6 +219,9 @@ try {
 
 	const view = async () => { await wait(400); return (await state()).origin; };
 	const apart = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
+	// the wounded are seen from outside as it is
+	await page.evaluate((all) => { viewer.follow(all.find(viewer.debug.alive)); }, players.map(({ slot }) => slot));
+	await wait(400);
 	await page.evaluate(() => viewer.pause());
 	const eyes = await view();
 	await page.keyboard.press('Enter');
@@ -211,6 +232,7 @@ try {
 	await page.keyboard.press('Enter');
 	const back = await view();
 	check('Enter looks from outside, arrows turn', apart(eyes, behind) > 30 && apart(behind, side) > 20 && apart(eyes, back) < 1, [apart(eyes, behind), apart(behind, side), apart(eyes, back)].map(Math.round));
+	await page.evaluate((s) => viewer.follow(s), players[0].slot);
 	await page.evaluate(() => viewer.play());
 	await page.keyboard.down('Tab');
 	await wait(500);
@@ -252,7 +274,12 @@ try {
 		console.log('     this browser does not hide tabs here');
 	}
 
-	await set('volume', '0.2', 'input');
+	await wake();
+	await page.evaluate(() => {
+		const slider = document.querySelector('[aria-label=Volume]');
+		Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(slider, '0.2'); // past React's own
+		slider.dispatchEvent(new Event('input', { bubbles: true }));
+	});
 	await wait(300);
 	const loud = await page.evaluate(() => [gainNode.gain.value, gainNode.context.state]);
 	check('volume', Math.abs(loud[0] - 0.2) < 0.01 && loud[1] === 'running', loud);
@@ -286,15 +313,15 @@ try {
 	check('knows the length', length > 60000, `${length}`);
 	const watch = page.evaluate(() => new Promise((resolve) => {
 		const seen = [];
-		const box = document.getElementById('loading');
 		new MutationObserver(() => {
-			seen.push(box.hidden ? 'gone' : box.innerText.trim());
-			if (box.hidden) resolve(seen);
-		}).observe(box, { attributes: true });
+			const words = document.querySelector('.etlp-jump')?.textContent ?? 'gone';
+			if (words === (seen.at(-1) ?? 'gone')) return;
+			seen.push(words);
+			if (words === 'gone') resolve(seen);
+		}).observe(document.querySelector('.etlp'), { childList: true, subtree: true });
 	}));
 	for (const to of [0.5, 0.95, 0.9, 0.3, 0.97, 0.05]) {
-		const target = Math.round(length * to);
-		await set('time', String(target));
+		const target = Math.round(await jumpTo(to));
 		await wait(50);
 		const landed = await until((s) => s.active && Math.abs(s.time - target) < 3000);
 		const back = landed && await until((s) => s.slot === players[0].slot, 5000);
@@ -486,7 +513,7 @@ try {
 	console.log('     second start', await start(), 'ms');
 	const kept = await cvar('sensitivity');
 	check('remembers a cvar typed before', /is:?\s*"?7\.25/.test(kept), kept.slice(0, 120));
-	check('remembers the volume', await page.evaluate(() => Math.abs(gainNode.gain.value - 0.2) < 0.01 && document.getElementById('bar').elements.volume.value === '0.2'));
+	check('remembers the volume', await page.evaluate(() => Math.abs(gainNode.gain.value - 0.2) < 0.01 && document.querySelector('[aria-label=Volume]').value === '0.2'));
 	await page.evaluate(() => viewer.debug.command('sensitivity 3'));
 	await page.keyboard.press('Backquote');
 	await wait(300);

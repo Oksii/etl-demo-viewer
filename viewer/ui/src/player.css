@@ -1,0 +1,754 @@
+/*
+ * Everything here is under .etlp or a class that starts so. A page sets the
+ * colours with --etlp-accent and the others below, on the element it mounts the
+ * player in or anything around it.
+ */
+.etlp {
+	--accent: var(--etlp-accent, #ff6900);
+	--accent-text: var(--etlp-accent-text, #ffb86a);
+	--surface: var(--etlp-surface, #1b1918);
+	--surface-hover: var(--etlp-surface-hover, #3b3836);
+	--line: var(--etlp-line, #3f3934);
+	--track: var(--etlp-track, #564d47);
+	--round: var(--etlp-round, #292522cc);
+	--text: var(--etlp-text, #c5beb8);
+	--text-soft: var(--etlp-text-soft, #a99f97);
+	--text-faint: var(--etlp-text-faint, #82766c);
+	--team-0: var(--etlp-team-first, #51a2ff);
+	--team-1: var(--etlp-team-second, #ff6467);
+	--objective: var(--etlp-objective, #ffb900);
+
+	position: relative;
+	box-sizing: border-box;
+	width: 100%;
+	height: 100%;
+	overflow: hidden;
+	background: #000;
+	color: var(--text);
+	font-size: 14px;
+	line-height: 1.43;
+	text-align: left;
+}
+
+.etlp *,
+.etlp *::before,
+.etlp *::after {
+	box-sizing: border-box;
+}
+
+.etlp :is(p, h2, dl, dd) {
+	margin: 0;
+	padding: 0;
+	font: inherit;
+	color: inherit;
+}
+
+.etlp kbd {
+	all: unset;
+	color: var(--text);
+}
+
+.etlp-touch {
+	touch-action: manipulation;
+	overscroll-behavior: none;
+	user-select: none;
+	-webkit-user-select: none;
+}
+
+.etlp-upright {
+	display: flex;
+	flex-direction: column;
+}
+
+.etlp-resting {
+	cursor: none;
+}
+
+.etlp-picture {
+	position: relative;
+	width: 100%;
+	height: 100%;
+}
+
+.etlp-upright .etlp-picture {
+	flex-shrink: 0;
+	height: auto;
+	aspect-ratio: 16 / 9;
+}
+
+.etlp-picture canvas {
+	display: block;
+	width: 100%;
+	height: 100%;
+	max-width: none;
+	outline: none;
+}
+
+.etlp-away {
+	opacity: 0;
+	pointer-events: none;
+}
+
+/* Buttons and fields. All unset: whatever the page has for its own ends here. */
+
+.etlp .etlp-button {
+	all: unset;
+	box-sizing: border-box;
+	display: inline-flex;
+	align-items: center;
+	border-radius: 4px;
+	color: var(--text);
+	cursor: pointer;
+	user-select: none;
+	-webkit-user-select: none;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.etlp :is(.etlp-button, .etlp-timeline, .etlp-back, .etlp-volume input):focus-visible {
+	outline: 2px solid var(--accent-text);
+	outline-offset: 2px;
+}
+
+.etlp .etlp-icon-button {
+	justify-content: center;
+	flex-shrink: 0;
+	width: 32px;
+	height: 32px;
+	color: var(--text-soft);
+}
+
+.etlp :is(.etlp-icon-button, .etlp-icon-button[data-popup-open]):hover {
+	background: var(--surface-hover);
+	color: var(--text);
+}
+
+.etlp .etlp-button[aria-pressed='true'] {
+	color: var(--accent-text);
+}
+
+.etlp .etlp-select {
+	justify-content: space-between;
+	gap: 8px;
+	flex-shrink: 0;
+	height: 36px;
+	padding: 0 12px;
+	border: 1px solid var(--line);
+	background: var(--surface);
+	white-space: nowrap;
+}
+
+.etlp .etlp-select:is(:hover, [data-popup-open]) {
+	background: var(--surface-hover);
+}
+
+.etlp-select svg {
+	flex-shrink: 0;
+}
+
+.etlp .etlp-players-button {
+	flex-shrink: 1;
+	width: 176px;
+	min-width: 0;
+}
+
+.etlp-name {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: pre;
+}
+
+.etlp .etlp-input {
+	all: unset;
+	box-sizing: border-box;
+	width: 100%;
+	height: 36px;
+	padding: 0 10px;
+	border: 1px solid var(--line);
+	border-radius: 4px;
+	background: var(--surface);
+	color: var(--text);
+}
+
+.etlp .etlp-input:focus {
+	border-color: var(--accent);
+}
+
+.etlp .etlp-input[aria-invalid='true'] {
+	border-color: var(--team-1);
+}
+
+.etlp .etlp-small {
+	color: var(--text-soft);
+	font-size: 12px;
+}
+
+/* Popups */
+
+.etlp-positioner {
+	z-index: 10;
+}
+
+.etlp-popup {
+	max-width: var(--available-width);
+	max-height: var(--available-height);
+	overflow: auto;
+	border: 1px solid var(--line);
+	border-radius: 6px;
+	outline: none;
+	background: var(--surface);
+	box-shadow: 0 10px 15px -3px #0006;
+}
+
+.etlp-options {
+	min-width: var(--anchor-width);
+	padding: 4px;
+}
+
+.etlp-option {
+	padding: 6px 8px;
+	border-radius: 4px;
+	outline: none;
+	cursor: pointer;
+}
+
+.etlp-option[data-highlighted] {
+	background: var(--surface-hover);
+}
+
+.etlp-option[data-selected] {
+	color: var(--accent-text);
+}
+
+.etlp-keys {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	width: 320px;
+	padding: 12px;
+	color: var(--text-soft);
+	font-size: 12px;
+}
+
+.etlp .etlp-keys h2 {
+	padding-bottom: 4px;
+	color: var(--text);
+	font-weight: 600;
+}
+
+.etlp-keys dl {
+	display: grid;
+	grid-template-columns: 96px 1fr;
+	row-gap: 4px;
+}
+
+.etlp-keys dl > div {
+	display: contents;
+}
+
+.etlp-keys dt {
+	color: var(--text);
+}
+
+.etlp-players {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 12px;
+	width: 416px;
+	padding: 12px;
+}
+
+.etlp :is(.etlp-players, .etlp-below) section {
+	min-width: 0;
+}
+
+.etlp :is(.etlp-players, .etlp-below) h2 {
+	padding: 0 8px 6px;
+	font-size: 12px;
+	font-weight: 600;
+	letter-spacing: 0.025em;
+}
+
+.etlp [data-side='axis'] h2 {
+	color: #ffa2a2;
+}
+
+.etlp [data-side='allies'] h2 {
+	color: #8ec5ff;
+}
+
+.etlp .etlp-player {
+	display: flex;
+	justify-content: space-between;
+	gap: 8px;
+	width: 100%;
+	padding: 4px 8px;
+}
+
+.etlp-touch .etlp-player {
+	padding-block: 8px;
+}
+
+.etlp .etlp-player[aria-pressed='true'] {
+	background: #ffffff12;
+	color: var(--text);
+}
+
+.etlp .etlp-player:hover {
+	background: var(--surface-hover);
+}
+
+.etlp .etlp-player kbd {
+	color: var(--text-faint);
+	font-size: 12px;
+}
+
+/* What is over the picture */
+
+.etlp-back {
+	position: absolute;
+	top: 12px;
+	left: 16px;
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 4px 8px;
+	border-radius: 4px;
+	background: #0009;
+	color: var(--text);
+	font-size: 12px;
+	text-decoration: none;
+	transition: opacity 0.15s;
+}
+
+.etlp-back:hover {
+	color: #fff;
+}
+
+.etlp-touch .etlp-back {
+	padding-block: 8px;
+}
+
+.etlp-gestures {
+	position: absolute;
+	inset: 0;
+	touch-action: none;
+}
+
+.etlp .etlp-jump {
+	position: absolute;
+	top: 25%;
+	left: 50%;
+	translate: -50%;
+	padding: 8px 16px;
+	border-radius: 6px;
+	background: #000c;
+	font-variant-numeric: tabular-nums;
+	pointer-events: none;
+}
+
+.etlp-cover {
+	position: absolute;
+	inset: 0;
+	display: grid;
+	place-items: center;
+	background: #000;
+}
+
+.etlp-cover img {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	max-width: none;
+	object-fit: cover;
+	opacity: 0.4;
+}
+
+.etlp-words {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 16px;
+	width: 384px;
+	max-width: 90%;
+	padding: 24px;
+	border-radius: 6px;
+	background: #000000b3;
+	font-variant-numeric: tabular-nums;
+	text-align: center;
+}
+
+.etlp-words a {
+	color: var(--accent-text);
+	text-decoration: underline;
+}
+
+.etlp .etlp-accept {
+	padding: 8px 16px;
+	background: var(--accent);
+	color: #000;
+	font-weight: 600;
+}
+
+.etlp .etlp-accept:hover {
+	background: var(--accent-text);
+}
+
+.etlp-progress {
+	width: 100%;
+	height: 6px;
+	overflow: hidden;
+	border-radius: 3px;
+	background: var(--line);
+}
+
+.etlp-progress div {
+	height: 100%;
+	background: var(--accent);
+}
+
+.etlp-pulse {
+	animation: etlp-pulse 2s ease-in-out infinite;
+}
+
+@keyframes etlp-pulse {
+	50% {
+		opacity: 0.5;
+	}
+}
+
+.etlp-prompt {
+	position: absolute;
+	bottom: 96px;
+	left: 16px;
+	width: 320px;
+	padding: 12px;
+	border-radius: 6px;
+	background: #000c;
+}
+
+.etlp .etlp-prompt p {
+	padding-top: 6px;
+}
+
+/* The bar */
+
+.etlp-bar {
+	position: absolute;
+	right: 0;
+	bottom: 0;
+	left: 0;
+	padding: 48px 16px 12px;
+	background: linear-gradient(to top, #000000e6, transparent);
+	transition: opacity 0.15s;
+}
+
+.etlp-sideways .etlp-bar {
+	padding: 10px 16px;
+	background: #000c;
+}
+
+.etlp-upright .etlp-bar {
+	position: static;
+	padding: 12px 12px 0;
+	background: none;
+}
+
+.etlp-row {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+}
+
+.etlp-apart {
+	justify-content: space-between;
+	gap: 6px;
+}
+
+.etlp-rows {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.etlp-upright .etlp-rows {
+	gap: 12px;
+}
+
+.etlp-group {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.etlp-grow {
+	flex: 1;
+	min-width: 0;
+}
+
+.etlp-time {
+	font-size: 13px;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.etlp-time span,
+.etlp-hint {
+	color: var(--text-faint);
+}
+
+.etlp-hint {
+	font-size: 12px;
+	white-space: nowrap;
+}
+
+.etlp-volume {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.etlp-volume input {
+	width: 96px;
+	margin: 0;
+	accent-color: var(--accent);
+	cursor: pointer;
+}
+
+.etlp-touch .etlp-icon-button {
+	width: 40px;
+	height: 40px;
+}
+
+.etlp .etlp-fps {
+	flex-direction: column;
+	font-size: 10px;
+	line-height: 12px;
+}
+
+.etlp-fps b {
+	font-size: 13px;
+	font-weight: 600;
+}
+
+.etlp-views {
+	display: grid;
+	grid-template-columns: repeat(3, 1fr);
+	gap: 6px;
+}
+
+.etlp .etlp-view {
+	flex-direction: column;
+	gap: 4px;
+	padding: 8px 0;
+	border: 1px solid var(--line);
+	border-radius: 6px;
+	background: var(--surface);
+	font-size: 11px;
+}
+
+.etlp-below {
+	flex: 1;
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	align-content: start;
+	gap: 12px;
+	min-height: 0;
+	margin-top: 12px;
+	padding: 0 12px 12px;
+	overflow: auto;
+}
+
+/* The timeline */
+
+.etlp-timeline {
+	position: relative;
+	width: 100%;
+	height: 64px;
+	border-radius: 4px;
+	outline: none;
+	cursor: pointer;
+	touch-action: none;
+	user-select: none;
+	-webkit-user-select: none;
+}
+
+.etlp-timeline > :not(.etlp-preview) {
+	position: absolute;
+	pointer-events: none;
+}
+
+.etlp-round {
+	top: 0;
+	bottom: 0;
+	padding: 2px 6px;
+	overflow: hidden;
+	border-radius: 2px;
+	background: var(--round);
+	color: var(--text-soft);
+	font-size: 10px;
+	letter-spacing: 0.025em;
+	text-transform: uppercase;
+	white-space: nowrap;
+}
+
+.etlp-kills {
+	inset: 0;
+	width: 100%;
+	height: 100%;
+}
+
+.etlp-kills .etlp-team-0 {
+	stroke: var(--team-0);
+}
+
+.etlp-kills .etlp-team-1 {
+	stroke: var(--team-1);
+}
+
+.etlp-track {
+	top: 50%;
+	left: 0;
+	width: 100%;
+	height: 4px;
+	translate: 0 -50%;
+	border-radius: 2px;
+	background: var(--track);
+}
+
+.etlp-played {
+	background: var(--accent);
+}
+
+.etlp-objective {
+	top: 50%;
+	width: 10px;
+	height: 10px;
+	translate: -50% -50%;
+	rotate: 45deg;
+	border: 2px solid var(--objective);
+	background: var(--objective);
+}
+
+.etlp-objective.etlp-team-0 {
+	border-color: var(--team-0);
+}
+
+.etlp-objective.etlp-team-1 {
+	border-color: var(--team-1);
+}
+
+.etlp-hover {
+	top: 0;
+	bottom: 0;
+	width: 1px;
+	background: var(--text);
+	opacity: 0.5;
+}
+
+.etlp-now {
+	top: 0;
+	bottom: 0;
+	width: 3px;
+	translate: -50%;
+	border-radius: 2px;
+	background: var(--text);
+}
+
+.etlp-preview {
+	position: absolute;
+	bottom: 100%;
+	z-index: 1;
+	margin-bottom: 8px;
+	translate: -50%;
+	overflow: hidden;
+	border: 1px solid var(--line);
+	border-radius: 6px;
+	background: var(--surface);
+	box-shadow: 0 10px 15px -3px #0006;
+	pointer-events: none;
+}
+
+.etlp .etlp-preview > p {
+	padding: 6px 0;
+	font-size: 12px;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	text-align: center;
+}
+
+/* The free camera by touch */
+
+.etlp-fly {
+	position: absolute;
+	right: 0;
+	bottom: 0;
+	left: 0;
+	display: flex;
+	align-items: flex-end;
+	justify-content: space-between;
+	padding: 0 32px 24px;
+	pointer-events: none;
+	touch-action: none;
+}
+
+.etlp-upright .etlp-fly {
+	position: static;
+	margin-top: auto;
+	padding: 0 24px 32px;
+}
+
+.etlp-fly > * {
+	pointer-events: auto;
+}
+
+.etlp-stick {
+	position: relative;
+	width: 128px;
+	height: 128px;
+	border: 1px solid var(--text-faint);
+	border-radius: 50%;
+	background: #0006;
+}
+
+.etlp-stick span {
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	width: 48px;
+	height: 48px;
+	border-radius: 50%;
+	background: var(--text);
+	opacity: 0.8;
+}
+
+.etlp-fly-buttons {
+	display: flex;
+	align-items: flex-end;
+	gap: 12px;
+}
+
+.etlp-fly-heights {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+
+.etlp .etlp-fly-button {
+	all: unset;
+	box-sizing: border-box;
+	display: grid;
+	place-items: center;
+	width: 52px;
+	height: 52px;
+	border: 1px solid var(--text-faint);
+	border-radius: 50%;
+	background: #00000080;
+	color: var(--text);
+}
+
+.etlp .etlp-fly-button:active {
+	background: #fff3;
+}
