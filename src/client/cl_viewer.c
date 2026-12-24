@@ -352,6 +352,37 @@ EMSCRIPTEN_KEEPALIVE void Viewer_Follow(int slot)
 }
 
 /**
+ * @param[in] ent
+ * @return qtrue for a player on their feet: the wounded are EF_DEAD, the gibbed ET_INVISIBLE
+ */
+static qboolean CL_ViewerIsAlive(const entityState_t *ent)
+{
+	return ent->eType == ET_PLAYER && ent->number < MAX_CLIENTS && !(ent->eFlags & EF_DEAD);
+}
+
+/**
+ * @brief Viewer_Alive
+ * @param[in] slot
+ * @return qtrue if that player is on their feet
+ */
+EMSCRIPTEN_KEEPALIVE int Viewer_Alive(int slot)
+{
+	int i;
+
+	for (i = 0; cls.state == CA_ACTIVE && i < cl.snap.numEntities; i++)
+	{
+		const entityState_t *ent = &cl.parseEntities[(cl.snap.parseEntitiesNum + i) & (MAX_PARSE_ENTITIES - 1)];
+
+		if (ent->number == slot)
+		{
+			return CL_ViewerIsAlive(ent);
+		}
+	}
+	// the one in view is not among them
+	return cls.state == CA_ACTIVE && (cl.snap.ps.pm_flags & PMF_FOLLOW) && cl.snap.ps.clientNum == slot && cl.snap.ps.stats[STAT_HEALTH] > 0;
+}
+
+/**
  * @brief Who is closest to the view
  * @return the player's slot, -1 if nobody is alive
  */
@@ -369,7 +400,7 @@ EMSCRIPTEN_KEEPALIVE int Viewer_Nearest(void)
 	{
 		const entityState_t *ent = &cl.parseEntities[(cl.snap.parseEntitiesNum + i) & (MAX_PARSE_ENTITIES - 1)];
 
-		if (ent->eType != ET_PLAYER || ent->number >= MAX_CLIENTS || (ent->eFlags & EF_DEAD))
+		if (!CL_ViewerIsAlive(ent))
 		{
 			continue;
 		}

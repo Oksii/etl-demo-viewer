@@ -87,12 +87,23 @@ try {
 	check('lists players', players.length > 1, `${players.length}`);
 	const order = ['axis', 'allies'].flatMap((team) => players.filter((p) => p.team === team).map((p) => p.slot));
 	const wanted = async () => { await wait(100); return (await state()).wanted; };
-	const clicked = [];
-	for (let i = 0; i <= order.length; i++) {
-		await page.click('#canvas');
-		clicked.push(await wanted());
-	}
-	check('clicks go through the players', clicked.join() === [...order, order[0]].join() && !(await locked()), clicked);
+	const clickAround = async () => {
+		const out = [];
+		for (let i = 0; i <= order.length; i++) {
+			// who is alive can change until the click, so both at once
+			out.push(await page.evaluate((order) => {
+				const at = order.indexOf(viewer.state().wanted);
+				const others = order.map((_, i) => order[(at + i + 1) % order.length]);
+				const due = others.find((slot) => viewer.debug.alive(slot)) ?? others[0];
+				document.getElementById('canvas').click();
+				return [due, viewer.state().wanted];
+			}, order));
+			await wait(100);
+		}
+		return out;
+	};
+	const clicked = await clickAround();
+	check('clicks go through the players', clicked.every(([due, got]) => due === got) && new Set(clicked.map(([, got]) => got)).size > 2 && !(await locked()), clicked.map(([, got]) => got));
 	const pressed = [];
 	for (const key of ['F7', 'F12', 'F1', 'F5', 'F6']) {
 		await page.keyboard.press(key);
@@ -109,6 +120,15 @@ try {
 	check('follows', await until((s) => s.slot === players[0].slot, 3000), players[0]);
 	await wait(300);
 	await shot('follow');
+	// all of Axis wait to respawn here
+	await page.evaluate(() => { viewer.pause(); viewer.seek(60200); });
+	await wait(100);
+	await until((s) => s.active);
+	await wait(300);
+	const up = (await clickAround()).map(([, got]) => got);
+	check('clicks jump over the dead', up.length > 0 && up.every((slot) => allies.includes(slot)) && await page.evaluate((all) => all.every(viewer.debug.alive), up), up);
+	await shot('over-the-dead');
+	await page.evaluate((s) => { viewer.follow(s); viewer.play(); }, players[0].slot);
 	// some recordings have a gap in the warmup; and nobody can follow who waits to respawn, as many do at 60 s
 	await page.evaluate(() => viewer.seek(63000));
 	await wait(100);
@@ -127,10 +147,15 @@ try {
 		await shot(`paused-player-${i}`);
 	}
 	check('changes player while paused, in the same moment', switched.every(([ms, moved]) => ms < 500 && moved === 0), switched);
+	const board = () => page.screenshot({ clip: { x: 300, y: 100, width: 400, height: 200 }, encoding: 'base64' });
+	const without = await board();
 	await page.keyboard.down('Tab');
 	await wait(300);
+	const scores = await board();
 	await shot('paused-scores');
 	await page.keyboard.up('Tab');
+	await wait(300);
+	check('Tab shows the scores while paused, only while held', scores !== without && await board() === without);
 	const { wanted: followed } = await state();
 	await page.evaluate(() => window.dispatchEvent(new Event('focus')));
 	await page.evaluate(() => {
@@ -231,6 +256,31 @@ try {
 	await wait(300);
 	const loud = await page.evaluate(() => [gainNode.gain.value, gainNode.context.state]);
 	check('volume', Math.abs(loud[0] - 0.2) < 0.01 && loud[1] === 'running', loud);
+
+	// recorded off the main thread, which a jump holds
+	const [during, after] = await page.evaluate(async () => {
+		const { context } = gainNode;
+		const code = `registerProcessor('loudest', class extends AudioWorkletProcessor {
+			process([channels]) {
+				this.port.postMessage([currentTime, Math.max(0, ...channels.map((c) => Math.max(...c.map(Math.abs))))]);
+				return true;
+			}
+		})`;
+		await context.audioWorklet.addModule(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })));
+		const recorder = new AudioWorkletNode(context, 'loudest');
+		const heard = [];
+		recorder.port.onmessage = ({ data }) => heard.push(data);
+		gainNode.connect(recorder).connect(context.destination);
+		const from = context.currentTime;
+		viewer.seek(viewer.state().time + 60000);
+		do { await new Promise(requestAnimationFrame); } while (!viewer.state().active);
+		const landed = context.currentTime;
+		await new Promise((r) => setTimeout(r, 2000));
+		gainNode.disconnect(recorder);
+		const loudest = (start, end) => Math.max(...heard.filter(([at]) => at > start && at < end).map(([, level]) => level));
+		return [loudest(from + 0.15, landed - 0.05), loudest(landed, Infinity)];
+	});
+	check('a jump is silent, and the sound comes back', during < 0.001 && after > 0.001, [during, after]);
 
 	const { length } = await state();
 	check('knows the length', length > 60000, `${length}`);

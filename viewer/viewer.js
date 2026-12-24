@@ -300,6 +300,7 @@ export async function createViewer({
 		const now = JSON.parse(Module.UTF8ToString(Module._Viewer_State()));
 		return { ...now, ...keys?.state(), active: Boolean(now.active) && target === null };
 	};
+	let jumping = false; // silent: the game's last moment of sound would play over and over
 	let watching = false;
 	const onFrame = () => {
 		if (!closed) {
@@ -308,6 +309,10 @@ export async function createViewer({
 				watching = true;
 				memory.watch(FS);
 				renewBuffer(canvas);
+			}
+			if (jumping && state().active) {
+				jumping = false;
+				sound.setQuiet(state().paused);
 			}
 			requestAnimationFrame(onFrame);
 		}
@@ -343,19 +348,24 @@ export async function createViewer({
 	};
 	/** The players as the HUD lists them: F1 to F6 are Axis, F7 to F12 Allies. */
 	const bySide = (side) => players().filter(({ team }) => team === side).map(({ slot }) => slot);
-	/** The player that many after this one, or the first. */
+	const listed = () => [...bySide('axis'), ...bySide('allies')];
+	/** The next player on their feet, or before this one for a step of -1; anybody if all are down. */
 	const next = (slot, step) => {
-		const slots = [...bySide('axis'), ...bySide('allies')];
-		if (slots.length) {
-			follow(slots[Math.max(0, slots.indexOf(slot) + step) % slots.length]);
+		const slots = listed();
+		const at = slots.indexOf(slot);
+		const others = slots.map((_, i) => slots[(at + (i + 1) * step + slots.length * 2) % slots.length]);
+		if (others.length) {
+			follow(others.find((other) => Module._Viewer_Alive(other)) ?? others[0]);
 		}
 	};
 	const setPaused = (on) => {
 		Module._Viewer_Pause(on ? 1 : 0);
-		sound.setQuiet(on);
+		sound.setQuiet(on || jumping);
 	};
 	const seek = (ms) => {
 		target = ms;
+		jumping = true;
+		sound.setQuiet(true);
 		painted().then(() => {
 			if (!closed && target === ms) { // the last of several
 				target = null;
@@ -364,8 +374,10 @@ export async function createViewer({
 		});
 	};
 	const toggleCamera = () => {
-		if (flying) {
-			next(last, 0);
+		if (flying && listed().includes(last)) {
+			follow(last);
+		} else if (flying) {
+			next(last, 1);
 		} else {
 			freeCamera();
 		}
@@ -436,7 +448,7 @@ export async function createViewer({
 		/** In, and back to the player followed before. */
 		toggleCamera,
 		followNearest,
-		/** The player that many after the one followed, as the HUD lists them. */
+		/** The next player on their feet as the HUD lists them, or the one before with -1. */
 		followNext: (step) => next(state().wanted, step),
 		/** Moves the free camera until told otherwise: each -1 to 1, 1 as fast as a key. */
 		fly: (forward, right, up) => Module._Viewer_Stick(forward, right, up),
@@ -450,7 +462,7 @@ export async function createViewer({
 			Module._Viewer_ToggleConsole();
 		},
 		/** For tests, and to record maps/*.json. */
-		debug: { command, stats: () => JSON.parse(Module.UTF8ToString(Module._Sys_EmscriptenStats())), pak0 },
+		debug: { command, alive: (slot) => Boolean(Module._Viewer_Alive(slot)), stats: () => JSON.parse(Module.UTF8ToString(Module._Sys_EmscriptenStats())), pak0 },
 		close() {
 			closed = true;
 			clearInterval(naming);

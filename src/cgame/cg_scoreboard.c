@@ -1311,13 +1311,17 @@ qboolean CG_DrawScoreboard(void)
 	x       += cgs.wideXoffset;
 	x_right += cgs.wideXoffset;
 
-#ifndef __EMSCRIPTEN__ // a paused recording is there to be looked at
+#ifdef __EMSCRIPTEN__
+	// a paused recording is there to be looked at, but its time stands still:
+	// the scoreboard would never fade
+	if (cg_paused.integer && !cg.showScores && cg.predictedPlayerState.pm_type != PM_INTERMISSION)
+#else
 	// don't draw anything if the menu or console is up
 	if (cg_paused.integer)
+#endif
 	{
 		return qfalse;
 	}
-#endif
 
 	// don't draw scoreboard during death while warmup up
 	// also for pesky scoreboards in demos

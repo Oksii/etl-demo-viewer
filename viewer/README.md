@@ -62,7 +62,7 @@ It rejects with a `ViewerError`, whose `reason` is `license`, `webgl`, `recordin
 | `follow(slot)` | |
 | `freeCamera()` | from where the view is. Call it from a click or key: it takes the mouse, until Esc |
 | `toggleCamera()` | the free camera, and back to the player followed before |
-| `followNext(step)`, `followNearest()` | the player that many further on in the HUD's order; the one closest to the free camera |
+| `followNext(step)`, `followNearest()` | the next player on their feet in the HUD's order, or with -1 the one before; the one closest to the free camera |
 | `fly(forward, right, up)` | for a touch screen: moves the free camera until told otherwise, each -1 to 1 |
 | `turn(right, down)` | turns the free camera, in degrees |
 | `toggleScores()`, `toggleWallhack()` | as Tab and X do |
@@ -78,7 +78,7 @@ The page owns mouse and keyboard. The engine takes them only:
 - the keys of the game's own demo viewer, unless a control on the page has the focus: the wheel
   over the picture and the number pad (4, 6, 8, 2, 5) for the speed, Enter for the view from
   outside with the arrows to turn and move it, Tab for the scores, F1 to F12 for the player the HUD
-  numbers so, a click on the picture for the next player (in the free camera, the nearest), F or Enter on
+  numbers so, a click on the picture for the next player on their feet (in the free camera, the nearest), F or Enter on
   the number pad for the free camera and back. A click that gives the window the focus does only that
 - X for players through walls and back (`r_wallhack`), and T, which only calls `onChat`
 

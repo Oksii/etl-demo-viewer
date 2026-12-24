@@ -125,7 +125,7 @@ export async function createSound() {
 			volume = Math.min(1, Math.max(0, value));
 			apply();
 		},
-		/** Silence while paused: looping sounds would go on. */
+		/** Silence while paused, when looping sounds would go on, and during a jump. */
 		setQuiet(on) {
 			quiet = on;
 			apply();
