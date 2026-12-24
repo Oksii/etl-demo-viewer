@@ -42,6 +42,7 @@ const viewer = await createViewer({ canvas, recording: '/demo.tv_84', map: 'supp
 | `onMap(map)` | the map's name, before its download |
 | `onLoading(stage, loaded, total)` | for a loading screen. `stage` is `download`, with bytes (the total grows as sizes become known), then `map` while the map loads. Over once `state().active`. A jump loads the map again: show it from `seek` until `active` |
 | `onError(error)` | playback stopped for good |
+| `phone` | `true` to take less memory, with smaller textures and no more pixels than 1080p has |
 | `onLog(line)` | the game's console output |
 
 It rejects with a `ViewerError`, whose `reason` is `license`, `webgl`, `recording`,
@@ -49,7 +50,7 @@ It rejects with a `ViewerError`, whose `reason` is `license`, `webgl`, `recordin
 
 | Viewer | |
 | --- | --- |
-| `state()` | `{ active, time, length, slot, wanted, paused, ended, speed, console, origin, angles }`. Times are ms from the start of the recording. `slot` is the player in view, -1 in the free camera; `wanted` the one asked for; `origin` is where the view is, in map units, `angles` its pitch and yaw. Not `active` while loading or jumping. Cheap enough for every frame |
+| `state()` | `{ active, time, length, slot, wanted, paused, ended, speed, console, origin, angles, outside, scores, wallhack }`. Times are ms from the start of the recording. `slot` is the player in view, -1 in the free camera; `wanted` the one asked for; `origin` is where the view is, in map units, `angles` its pitch and yaw. Not `active` while loading or jumping. Cheap enough for every frame |
 | `players()` | `[{ slot, team, name }]`, names with their colour codes |
 | `play()`, `pause()` | |
 | `seek(ms)` | kept within the recording. The player in view and the pause stay |
@@ -58,6 +59,12 @@ It rejects with a `ViewerError`, whose `reason` is `license`, `webgl`, `recordin
 | `setHud(name)` | for a player's demo: one of the `hud` file's, or `0` for the game's. The page's to keep |
 | `follow(slot)` | |
 | `freeCamera()` | from where the view is. Call it from a click or key: it takes the mouse, until Esc |
+| `toggleCamera()` | the free camera, and back to the player followed before |
+| `followNext(step)`, `followNearest()` | the player that many further on in the HUD's order; the one closest to the free camera |
+| `fly(forward, right, up)` | for a touch screen: moves the free camera until told otherwise, each -1 to 1 |
+| `turn(right, down)` | turns the free camera, in degrees |
+| `toggleOutside()`, `turnOutside(angle, times)` | the view from outside; degrees around the player, and how many times as far away |
+| `toggleScores()`, `toggleWallhack()` | as Tab and X do |
 | `toggleConsole()` | the game's console |
 | `close()` | stops the picture and the sound. Load the page again for another recording |
 

@@ -69,6 +69,9 @@ export async function createSound() {
 	if (!Context) {
 		return { sdl: {}, samples: 2048, setVolume() {}, setQuiet() {}, frame() {}, close() {} };
 	}
+	if (navigator.audioSession) {
+		navigator.audioSession.type = 'playback'; // or an iPhone's silent switch mutes it
+	}
 	const context = new Context({ latencyHint: 'interactive' });
 	const gain = context.createGain();
 	gain.gain.value = 1;

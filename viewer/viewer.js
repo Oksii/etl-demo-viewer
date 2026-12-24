@@ -28,6 +28,10 @@ const PAK0_MAPS = ['battery', 'fueldump', 'goldrush', 'oasis', 'radar', 'railgun
  * etl_frostbite's drums and etl_adlernest's trim would take 24 MB or more.
  */
 const FILLED_BY = { decay_sw: 'bremen_b3' };
+/** Half the textures' size: phones close a page that takes too much memory. */
+const PHONE_CONFIG = 'set r_picmip 1\nset r_ext_texture_filter_anisotropic 2\n';
+/** As many pixels as 1080p has: a phone's screen has more than it can draw or anyone sees. */
+const PHONE_PIXELS = 1920 * 1080;
 const NAME = /^[\w.+-]+$/;
 
 export class ViewerError extends Error {
@@ -51,6 +55,7 @@ export async function createViewer({
 	teams = [],
 	volume = 0.5,
 	paused = false,
+	phone = false,
 	paksUrl = PAKS,
 	mapsUrl = MAPS,
 	onMap = () => {},
@@ -233,7 +238,7 @@ export async function createViewer({
 		write(`/home/legacy/profiles/viewer/huds/hud_v${version}.dat`, hud);
 	}
 
-	const [width, height] = pixels(canvas);
+	const [width, height] = pixels(canvas, phone);
 	const settings = {
 		ttycon: 0,
 		fs_basepath: '/etl',
@@ -242,7 +247,7 @@ export async function createViewer({
 		com_recommendedSet: 0,
 		com_introplayed: 1,
 		com_motd: 0,
-		com_hunkMegs: 256,
+		com_hunkMegs: phone ? 128 : 256,
 		net_enabled: 0,
 		cl_allowDownload: 0,
 		sv_pure: 0,
@@ -264,7 +269,7 @@ export async function createViewer({
 
 	// run before the renderer starts, which is when some of its settings count
 	const memory = createMemory([...Object.keys(settings), ...TEAM_CVARS, 'cg_altHud']);
-	write('/etl/legacy/etjs_defaults.cfg', `${config}\n${memory.config()}\n`);
+	write('/etl/legacy/etjs_defaults.cfg', `${config}\n${memory.config()}\n${phone ? PHONE_CONFIG : ''}`);
 	memory.restore(FS);
 
 	let closed = false;
@@ -288,10 +293,11 @@ export async function createViewer({
 		Module._Sys_EmscriptenCommand(pointer);
 		Module._free(pointer);
 	};
+	let keys = null;
 	let target = null; // a jump the engine does not know of yet
 	const state = () => {
 		const now = JSON.parse(Module.UTF8ToString(Module._Viewer_State()));
-		return { ...now, active: Boolean(now.active) && target === null };
+		return { ...now, ...keys?.state(), active: Boolean(now.active) && target === null };
 	};
 	let watching = false;
 	const onFrame = () => {
@@ -330,7 +336,9 @@ export async function createViewer({
 		flying = true;
 		keys.inside();
 		Module._Viewer_Follow(-1);
-		camera.capture();
+		if (!phone) {
+			camera.capture(); // with the mouse taken, the page can't follow a finger
+		}
 	};
 	/** The players as the HUD lists them: F1 to F6 are Axis, F7 to F12 Allies. */
 	const bySide = (side) => players().filter(({ team }) => team === side).map(({ slot }) => slot);
@@ -354,7 +362,20 @@ export async function createViewer({
 			}
 		});
 	};
-	const keys = createDemoKeys(canvas, Module, command, state, bound, {
+	const toggleCamera = () => {
+		if (flying) {
+			next(last, 0);
+		} else {
+			freeCamera();
+		}
+	};
+	const followNearest = () => {
+		const nearest = Module._Viewer_Nearest();
+		if (nearest >= 0) {
+			follow(nearest);
+		}
+	};
+	keys = createDemoKeys(canvas, Module, command, state, bound, {
 		togglePause: () => setPaused(!state().paused),
 		skip(seconds) {
 			const { active, time, length } = state();
@@ -374,19 +395,10 @@ export async function createViewer({
 			} else if (!document.pointerLockElement) {
 				camera.capture(); // Esc gave the mouse back
 			} else {
-				const nearest = Module._Viewer_Nearest();
-				if (nearest >= 0) {
-					follow(nearest);
-				}
+				followNearest();
 			}
 		},
-		toggleCamera() {
-			if (flying) {
-				next(last, 0);
-			} else {
-				freeCamera();
-			}
-		},
+		toggleCamera,
 	});
 	const nameTeams = createTeams(teams, command);
 	const naming = setInterval(() => state().active && nameTeams(players()), 500);
@@ -394,13 +406,13 @@ export async function createViewer({
 	let timer = 0;
 	const resize = () => {
 		clearTimeout(timer);
-		timer = setTimeout(() => !closed && Module._Sys_EmscriptenResize(...pixels(canvas)), 300);
+		timer = setTimeout(() => !closed && Module._Sys_EmscriptenResize(...pixels(canvas, phone)), 300);
 	};
 	const observer = new ResizeObserver(resize);
 	observer.observe(canvas);
 
 	return {
-		/** { active, time, length, slot, wanted, paused, ended, speed, console }, times in ms from the start. */
+		/** { active, time, length, slot, wanted, paused, ended, speed, console, outside, scores, wallhack }, times in ms from the start. */
 		state,
 		/** [{ slot, team, name }], names with their colour codes; team is 'axis', 'allies' or 'spectator'. */
 		players,
@@ -414,6 +426,20 @@ export async function createViewer({
 		follow,
 		/** Fly from where the view is. Call it from a click or key: it takes the mouse until Esc. */
 		freeCamera,
+		/** In, and back to the player followed before. */
+		toggleCamera,
+		followNearest,
+		/** The player that many after the one followed, as the HUD lists them. */
+		followNext: (step) => next(state().wanted, step),
+		/** Moves the free camera until told otherwise: each -1 to 1, 1 as fast as a key. */
+		fly: (forward, right, up) => Module._Viewer_Stick(forward, right, up),
+		/** Turns the free camera by degrees to the right and down. */
+		turn: (right, down) => Module._Viewer_Turn(-right, down),
+		toggleOutside: keys.toggleOutside,
+		/** Moves the view from outside: degrees around the player, and how many times as far away. */
+		turnOutside: keys.turnOutside,
+		toggleScores: keys.toggleScores,
+		toggleWallhack: keys.toggleWallhack,
 		/** The game's console, for cvars such as sensitivity. Its key works by itself. */
 		toggleConsole() {
 			camera.stop();
@@ -457,9 +483,14 @@ function renewBuffer(canvas) {
 	canvas.width = width;
 }
 
-function pixels(canvas) {
-	const ratio = globalThis.devicePixelRatio || 1;
-	return [Math.max(640, Math.floor(canvas.clientWidth * ratio)), Math.max(480, Math.floor(canvas.clientHeight * ratio))];
+function pixels(canvas, phone) {
+	const { clientWidth: width, clientHeight: height } = canvas;
+	let ratio = globalThis.devicePixelRatio || 1;
+	if (phone) {
+		// the least the engine takes, without a change of shape
+		ratio = Math.max(Math.min(ratio, Math.sqrt(PHONE_PIXELS / (width * height))), 640 / width, 480 / height);
+	}
+	return [Math.max(640, Math.floor(width * ratio)), Math.max(480, Math.floor(height * ratio))];
 }
 
 /** Browser keys by the names bind uses. The others are named by what they type. */
@@ -572,6 +603,12 @@ function createDemoKeys(canvas, Module, command, state, bound, { followKey, clic
 		}
 		scores = key;
 	};
+	const toggleOutside = () => state().wanted >= 0 && look({ on: !outside.on });
+	let wallhack = false;
+	const toggleWallhack = () => {
+		wallhack = !wallhack;
+		command(`set r_wallhack ${wallhack ? 1 : 0}`);
+	};
 	const actionOf = (does, code) => {
 		const [name, value] = does.split(' ');
 		return {
@@ -590,10 +627,10 @@ function createDemoKeys(canvas, Module, command, state, bound, { followKey, clic
 		Numpad8: () => faster(1),
 		Numpad6: () => faster(0.1),
 		Numpad5: () => Module._Viewer_Speed(1),
-		Enter: () => state().wanted >= 0 && look({ on: !outside.on }),
+		Enter: toggleOutside,
 		Tab: () => showScores('Tab'),
 		KeyF: toggleCamera,
-		KeyX: () => command('toggle r_wallhack'),
+		KeyX: toggleWallhack,
 		NumpadEnter: toggleCamera,
 		...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`F${i + 1}`, () => followKey(i + 1)])),
 	};
@@ -622,7 +659,7 @@ function createDemoKeys(canvas, Module, command, state, bound, { followKey, clic
 		}
 	});
 	on(window, 'keyup', (event) => event.code === scores && showScores(''));
-	on(window, 'blur', () => showScores(''));
+	on(window, 'blur', (event) => event.target === window && showScores('')); // not a button's
 	on(canvas, 'mousedown', (event) => {
 		const action = actionOf(bound(event) ?? '', `Mouse${event.button}`);
 		if (action) {
@@ -645,7 +682,15 @@ function createDemoKeys(canvas, Module, command, state, bound, { followKey, clic
 			turned = 0;
 		}
 	});
-	return { inside: () => look({ on: false }), close: () => listeners.abort() };
+	return {
+		inside: () => look({ on: false }),
+		toggleOutside,
+		turnOutside: (angle, times) => look({ angle: (outside.angle + 360 + angle) % 360, range: Math.min(480, Math.max(40, outside.range * times)) }),
+		toggleScores: () => showScores(scores ? '' : 'page'),
+		toggleWallhack,
+		state: () => ({ outside: outside.on, scores: Boolean(scores), wallhack }),
+		close: () => listeners.abort(),
+	};
 }
 
 /** Mouse and keys for the free camera. It turns only while the browser has given us the mouse. */
@@ -659,7 +704,7 @@ function createCamera(canvas, Module, isFlying, bound) {
 	};
 	let again = 0;
 	let raw = { unadjustedMovement: true }; // as the game reads it, for a sensitivity to mean the same
-	const lock = () => Promise.resolve(canvas.requestPointerLock(raw)).catch((error) => { // some tell only by the event below
+	const lock = () => Promise.resolve(canvas.requestPointerLock?.(raw)).catch((error) => { // phones have none; some tell only by the event below
 		if (raw && error?.name === 'NotSupportedError') {
 			raw = undefined;
 			return lock();

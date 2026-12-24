@@ -81,6 +81,7 @@ static struct
 {
 	qboolean on;
 	int keys;
+	vec3_t stick;            ///< forward, right and up from a touch screen, -1 to 1
 	vec3_t origin;
 	vec3_t velocity;
 } camera;
@@ -176,6 +177,9 @@ void CL_ViewerCamera(void)
 	VectorMA(wish, !!(keys & FLY_RIGHT) - !!(keys & FLY_LEFT), right, wish);
 	wish[2] += !!(keys & FLY_UP) - !!(keys & FLY_DOWN);
 	VectorNormalize(wish);
+	VectorMA(wish, camera.stick[0], forward, wish);
+	VectorMA(wish, camera.stick[1], right, wish);
+	wish[2] += camera.stick[2];
 	VectorScale(wish, FLY_SPEED * ((keys & FLY_FAST) ? FLY_FASTER : 1.f), wish);
 
 	reached = 1.f - exp(-FLY_REACTION * seconds);
@@ -198,6 +202,31 @@ void CL_ViewerCamera(void)
 EMSCRIPTEN_KEEPALIVE void Viewer_Fly(int keys)
 {
 	camera.keys = keys;
+}
+
+/**
+ * @brief Moves the free camera as far as a thumb pushes: 1 is as fast as a key
+ * @param[in] forward
+ * @param[in] right
+ * @param[in] up
+ */
+EMSCRIPTEN_KEEPALIVE void Viewer_Stick(float forward, float right, float up)
+{
+	VectorSet(camera.stick, forward, right, up);
+}
+
+/**
+ * @brief Turns the free camera, whatever the mouse settings are
+ * @param[in] yaw degrees to the left
+ * @param[in] pitch degrees down
+ */
+EMSCRIPTEN_KEEPALIVE void Viewer_Turn(float yaw, float pitch)
+{
+	if (camera.on)
+	{
+		cl.viewangles[YAW]  += yaw;
+		cl.viewangles[PITCH] = Com_Clamp(-89.f, 89.f, cl.viewangles[PITCH] + pitch);
+	}
 }
 
 /**
