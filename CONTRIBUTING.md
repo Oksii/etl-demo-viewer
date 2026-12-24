@@ -1,6 +1,21 @@
 CONTRIBUTING
 ============
 
+## THE DEMO VIEWER
+
+Questions, bugs and ideas about the viewer or the player go in
+[this repository's issues](https://github.com/Oksii/etl-demo-viewer/issues), not to the ET: Legacy team.
+
+Changes come as pull requests to `main`. Every push to `main` builds the image that sites take, so before one:
+
+* run `npm run build`, `npm test` and `npm run format:check` in `viewer/ui`
+* run the checks at the end of [viewer/README.md](viewer/README.md) for what you changed, and say which you ran
+* keep changes to ET: Legacy's own files small: its releases are merged into this fork
+
+The player serves several sites. What only one of them needs is for that site to pass in, not for the player to know.
+
+The rest of this file is ET: Legacy's, for the game itself.
+
 ET: Legacy development is a collaborative effort done in an open, transparent and friendly manner.
 Anyone is welcome to join our efforts!
 
