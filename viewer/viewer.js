@@ -300,6 +300,7 @@ export async function createViewer({
 			if (!watching && state().active) {
 				watching = true;
 				memory.watch(FS);
+				renewBuffer(canvas);
 			}
 			requestAnimationFrame(onFrame);
 		}
@@ -443,6 +444,18 @@ const painted = () => new Promise((resolve) => {
 		resolve();
 	}, 0)));
 });
+
+/**
+ * Has the browser make the canvas's buffer anew, at the size it has. Firefox on
+ * Windows with a Radeon, started in a maximized 4K window, showed the HUD and
+ * nothing of the scene until the canvas changed size. The next frame draws all of
+ * it again.
+ */
+function renewBuffer(canvas) {
+	const { width } = canvas;
+	canvas.width = 1;
+	canvas.width = width;
+}
 
 function pixels(canvas) {
 	const ratio = globalThis.devicePixelRatio || 1;
