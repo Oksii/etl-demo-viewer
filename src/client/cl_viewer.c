@@ -295,6 +295,18 @@ EMSCRIPTEN_KEEPALIVE void Viewer_Seek(int msec)
 }
 
 /**
+ * @brief Plays another TV recording in place of this one, the way a jump
+ * starts this one again
+ * @param[in] name without folder and extension
+ */
+EMSCRIPTEN_KEEPALIVE void Viewer_Play(const char *name)
+{
+	Cbuf_AddText(va("tv demo %s\n", name));
+	viewer.ended = qfalse;
+	viewer.jump  = 2; // the next frame runs it
+}
+
+/**
  * @brief Viewer_Pause
  * @param[in] pause
  */
@@ -353,17 +365,18 @@ EMSCRIPTEN_KEEPALIVE void Viewer_Follow(int slot)
 
 /**
  * @param[in] ent
- * @return qtrue for a player on their feet: the wounded are EF_DEAD, the gibbed ET_INVISIBLE
+ * @return qtrue for a player on their feet or waiting for a revive. The gibbed
+ * are ET_INVISIBLE, and those in limbo are not sent
  */
 static qboolean CL_ViewerIsAlive(const entityState_t *ent)
 {
-	return ent->eType == ET_PLAYER && ent->number < MAX_CLIENTS && !(ent->eFlags & EF_DEAD);
+	return ent->eType == ET_PLAYER && ent->number < MAX_CLIENTS;
 }
 
 /**
  * @brief Viewer_Alive
  * @param[in] slot
- * @return qtrue if that player is on their feet
+ * @return qtrue if that player is on their feet or waiting for a revive
  */
 EMSCRIPTEN_KEEPALIVE int Viewer_Alive(int slot)
 {
@@ -379,7 +392,8 @@ EMSCRIPTEN_KEEPALIVE int Viewer_Alive(int slot)
 		}
 	}
 	// the one in view is not among them
-	return cls.state == CA_ACTIVE && (cl.snap.ps.pm_flags & PMF_FOLLOW) && cl.snap.ps.clientNum == slot && cl.snap.ps.stats[STAT_HEALTH] > 0;
+	return cls.state == CA_ACTIVE && (cl.snap.ps.pm_flags & PMF_FOLLOW) && !(cl.snap.ps.pm_flags & PMF_LIMBO)
+	       && cl.snap.ps.clientNum == slot && cl.snap.ps.stats[STAT_HEALTH] > GIB_HEALTH;
 }
 
 /**

@@ -11,15 +11,15 @@ import type { useViewer } from './use-viewer.ts';
 export function Controls({
 	viewer,
 	players,
-	hud,
+	choices,
 	onFullscreen,
 	children,
 }: {
 	viewer: ReturnType<typeof useViewer>;
 	/** The list to follow one from, where there are several. */
 	players?: ReactNode;
-	/** The choice of HUD, where there is one. */
-	hud?: ReactNode;
+	/** The map and the HUD, where there are several. */
+	choices?: ReactNode;
 	onFullscreen: () => void;
 	/** The timeline. */
 	children: ReactNode;
@@ -34,7 +34,7 @@ export function Controls({
 			<SpeedSelect speed={playback.speed} onSpeed={viewer.setSpeed} />
 			<div className="etlp-grow">{children}</div>
 			{players}
-			{hud}
+			{choices}
 			<span className="etlp-hint">
 				<kbd>{keyFor(binds, '+activate', 'F') ?? 'Numpad Enter'}</kbd> free camera
 			</span>

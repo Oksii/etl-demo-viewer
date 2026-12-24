@@ -15,47 +15,51 @@ export async function openPak(url, size, blocks, onBytes, onSize) {
 	const key = (block) => `${url}#${BLOCK}:${block}`;
 	const lengthOf = (block) => Math.min(BLOCK, size - block * BLOCK);
 
-	// the list of files at the end is always needed
-	const wanted = [...new Set([...blocks, last - 1, last])].filter((block) => block >= 0 && block <= last).sort((a, b) => a - b);
-	const kept = await load(wanted.map(key));
-	wanted.forEach((block, i) => {
-		if (kept[i]?.length === lengthOf(block)) {
-			have.set(block, kept[i]);
-		}
-	});
+	/** Downloads the blocks there are not yet. */
+	const add = async (blocks, onBytes, onSize) => {
+		const wanted = [...new Set(blocks)].filter((block) => block >= 0 && block <= last && !have.has(block)).sort((a, b) => a - b);
+		const kept = await load(wanted.map(key));
+		wanted.forEach((block, i) => {
+			if (kept[i]?.length === lengthOf(block)) {
+				have.set(block, kept[i]);
+			}
+		});
 
-	const requests = [];
-	for (const block of wanted.filter((b) => !have.has(b))) {
-		const run = requests.at(-1);
-		if (run && run.at(-1) === block - 1 && run.length < PER_REQUEST) {
-			run.push(block);
-		} else {
-			requests.push([block]);
+		const requests = [];
+		for (const block of wanted.filter((b) => !have.has(b))) {
+			const run = requests.at(-1);
+			if (run && run.at(-1) === block - 1 && run.length < PER_REQUEST) {
+				run.push(block);
+			} else {
+				requests.push([block]);
+			}
 		}
-	}
-	onSize(requests.flat().reduce((sum, block) => sum + lengthOf(block), 0));
+		onSize(requests.flat().reduce((sum, block) => sum + lengthOf(block), 0));
 
-	const get = async (run) => {
-		const start = run[0] * BLOCK;
-		const end = start + run.reduce((sum, block) => sum + lengthOf(block), 0);
-		const response = await fetch(url, { headers: { Range: `bytes=${start}-${end - 1}` } });
-		if (response.status !== 206) {
-			throw new Error(`${url}: HTTP ${response.status}`);
-		}
-		const bytes = new Uint8Array(await response.arrayBuffer());
-		if (bytes.length !== end - start) {
-			throw new Error(`${url}: got ${bytes.length} of ${end - start} bytes`);
-		}
-		onBytes(bytes.length);
-		return run.map((block) => [block, bytes.slice(block * BLOCK - start, block * BLOCK - start + lengthOf(block))]);
+		const get = async (run) => {
+			const start = run[0] * BLOCK;
+			const end = start + run.reduce((sum, block) => sum + lengthOf(block), 0);
+			const response = await fetch(url, { headers: { Range: `bytes=${start}-${end - 1}` } });
+			if (response.status !== 206) {
+				throw new Error(`${url}: HTTP ${response.status}`);
+			}
+			const bytes = new Uint8Array(await response.arrayBuffer());
+			if (bytes.length !== end - start) {
+				throw new Error(`${url}: got ${bytes.length} of ${end - start} bytes`);
+			}
+			onBytes(bytes.length);
+			return run.map((block) => [block, bytes.slice(block * BLOCK - start, block * BLOCK - start + lengthOf(block))]);
+		};
+		await Promise.all(Array.from({ length: PARALLEL }, async () => {
+			for (let run; (run = requests.shift());) {
+				const parts = await get(run).catch(() => get(run)); // once more
+				parts.forEach(([block, bytes]) => have.set(block, bytes));
+				save(parts.map(([block, bytes]) => [key(block), bytes]));
+			}
+		}));
 	};
-	await Promise.all(Array.from({ length: PARALLEL }, async () => {
-		for (let run; (run = requests.shift());) {
-			const parts = await get(run).catch(() => get(run)); // once more
-			parts.forEach(([block, bytes]) => have.set(block, bytes));
-			save(parts.map(([block, bytes]) => [key(block), bytes]));
-		}
-	}));
+	// the list of files at the end is always needed
+	await add([...blocks, last - 1, last], onBytes, onSize);
 
 	const used = new Set();
 	const missed = [];
@@ -81,6 +85,7 @@ export async function openPak(url, size, blocks, onBytes, onSize) {
 	};
 
 	return {
+		add,
 		/** Blocks the engine read, and those that were not on the list. */
 		used: () => [...used].sort((a, b) => a - b),
 		missed: () => missed,

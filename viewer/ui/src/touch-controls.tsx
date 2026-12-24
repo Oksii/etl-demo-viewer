@@ -10,14 +10,14 @@ export function TouchControls({
 	viewer,
 	upright,
 	players,
-	hud,
+	choices,
 	onFullscreen,
 	children,
 }: {
 	viewer: ReturnType<typeof useViewer>;
 	upright: boolean;
 	players?: ReactNode;
-	hud?: ReactNode;
+	choices?: ReactNode;
 	/** Where the browser can: an iPhone's cannot. */
 	onFullscreen?: () => void;
 	/** The timeline. */
@@ -73,7 +73,7 @@ export function TouchControls({
 				<div className="etlp-row etlp-apart">
 					{playing}
 					{players}
-					{hud}
+					{choices}
 					<div className="etlp-group">
 						{views.map(([Icon, label, on, toggle]) => (
 							<IconButton key={label} aria-label={label} aria-pressed={on} onClick={toggle}>
@@ -91,7 +91,7 @@ export function TouchControls({
 			{children}
 			<div className="etlp-row etlp-apart">
 				{time}
-				{hud}
+				{choices}
 			</div>
 			<div className="etlp-row etlp-apart">
 				{playing}

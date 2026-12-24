@@ -433,6 +433,15 @@
 	padding-top: 6px;
 }
 
+/* Clear of the bar */
+.etlp .etlp-next {
+	position: absolute;
+	top: 25%;
+	left: 50%;
+	translate: -50%;
+	background: #000c;
+}
+
 /* The bar */
 
 .etlp-bar {

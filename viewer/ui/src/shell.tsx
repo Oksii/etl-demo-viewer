@@ -24,7 +24,8 @@ export function Shell({
 	back,
 	players,
 	playerList,
-	hud,
+	choices,
+	card,
 	timeline,
 }: {
 	viewer: ReturnType<typeof useViewer>;
@@ -36,7 +37,10 @@ export function Shell({
 	players?: ReactNode;
 	/** The same as a list, for below the picture. */
 	playerList?: ReactNode;
-	hud?: ReactNode;
+	/** What there is to choose from: the map and the HUD. */
+	choices?: ReactNode;
+	/** Over the picture, once it has come to its end. */
+	card?: ReactNode;
 	timeline: ReactNode;
 }) {
 	const root = useRef<HTMLDivElement>(null);
@@ -78,6 +82,7 @@ export function Shell({
 					{touch && viewer.shown ? (
 						<Gestures viewer={viewer} onTap={() => setAwake(!awake)} onStep={step} />
 					) : null}
+					{viewer.shown ? card : null}
 				</div>
 				{viewer.shown ? null : over}
 				{back ? (
@@ -100,13 +105,18 @@ export function Shell({
 								viewer={viewer}
 								upright={upright}
 								players={upright ? undefined : players}
-								hud={hud}
+								choices={choices}
 								onFullscreen={document.fullscreenEnabled ? toggleFullScreen : undefined}
 							>
 								{timeline}
 							</TouchControls>
 						) : (
-							<Controls viewer={viewer} players={players} hud={hud} onFullscreen={toggleFullScreen}>
+							<Controls
+								viewer={viewer}
+								players={players}
+								choices={choices}
+								onFullscreen={toggleFullScreen}
+							>
 								{timeline}
 							</Controls>
 						)}

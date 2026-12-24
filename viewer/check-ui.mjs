@@ -4,7 +4,7 @@
 import puppeteer, { KnownDevices } from 'puppeteer-core';
 
 const base = process.env.BASE ?? 'http://127.0.0.1:8080/v/';
-const given = { recording: '/demos/supply-0.tv_84', map: 'supply', paks: '/files/', maps: '/files/', ...Object.fromEntries(process.argv.slice(2).map((pair) => pair.split(/=(.*)/s))) };
+const given = { next: '/demos/m-etl_adlernest.tv_84', recording: '/demos/supply-0.tv_84', map: 'supply', paks: '/files/', maps: '/files/', ...Object.fromEntries(process.argv.slice(2).map((pair) => pair.split(/=(.*)/s))) };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const browser = await puppeteer.launch({
 	executablePath: process.env.BROWSER_PATH ?? '/usr/bin/chromium',
@@ -37,7 +37,7 @@ async function open(options, device) {
 		window.cards = new Set();
 		window.player = mountPlayer(document.getElementById('here'), {
 			// known only when its turn comes
-			playlist: [async () => ({ recording: given.recording, map: given.map, rounds: [{ number: 1, startMs: 30_000, endMs: 600_000 }] })],
+			playlist: [{ label: 'First', load: async () => ({ recording: given.recording, map: given.map, rounds: [{ number: 1, startMs: 30_000, endMs: 600_000 }] }) }],
 			paksUrl: given.paks,
 			mapsUrl: given.maps,
 			back: { href: '/back', label: 'Back there' },
@@ -168,8 +168,78 @@ async function phone(name, device) {
 	await page.close();
 }
 
+/** From the end of one map to the next, by the card and by the list. */
+async function list() {
+	const rounds = [{ number: 1, startMs: 40_000, endMs: 300_000 }];
+	const { page, shot } = await open({
+		start: { item: 1 },
+		playlist: [
+			{ recording: given.recording, map: given.map, label: 'First', rounds },
+			{ recording: given.next, label: 'Second', rounds },
+			{ recording: given.recording, map: given.map, label: 'Third', rounds },
+		],
+	});
+	const now = () => page.evaluate(() => ({ ...viewer.state(), map: document.querySelector('[aria-label=Map]').textContent }));
+	const until = (item) => page.waitForFunction((item) => told.at(-1)?.item === item && viewer.state().active, { timeout: 30000 }, item);
+	const jump = async (ms) => {
+		await page.evaluate((ms) => viewer.seek(ms), ms);
+		await wait(200);
+		await page.waitForFunction(() => viewer.state().active, { timeout: 10000 });
+	};
+	const end = async () => {
+		await jump((await now()).length);
+		await page.waitForFunction(() => viewer.state().ended, { timeout: 10000 });
+		await wait(300);
+		return page.evaluate(() => document.querySelector('.etlp-next')?.textContent ?? '');
+	};
+	const wake = async () => { // the bar goes when the mouse rests
+		await page.mouse.move(800, 300);
+		await page.mouse.move(810, 310);
+		await wait(200);
+	};
+	await wake();
+	await page.click('.etlp [aria-label="Full screen"]');
+	const second = await now();
+	check('begins with the map asked for', second.map === 'Second' && Math.abs(second.time - 37_000) < 5000, [second.map, second.time]);
+
+	const offer = await end();
+	await shot('next');
+	check('at the end offers the next', /^Next map: Third in (10|9) s/.test(offer), offer);
+	await page.click('.etlp-next .etlp-select');
+	await wait(300);
+	const cancelled = !(await page.$('.etlp-next'));
+	await jump(60_000);
+	await wait(500);
+	check('goes when cancelled, and is back at the next end', cancelled && (await end()) !== '');
+	await page.click('.etlp-next .etlp-accept');
+	await until(2);
+	const third = await now();
+	check('Play now goes on to it', third.map === 'Third' && third.length !== second.length && Math.abs(third.time - 37_000) < 5000, [third.map, third.time, third.length]);
+	check('still in full screen', await page.evaluate(() => document.fullscreenElement !== null));
+	const last = await end();
+	check('offers nothing after the last', last === '', last);
+
+	await wake();
+	await page.click('.etlp [aria-label=Map]');
+	await page.waitForSelector('[role=option]');
+	await wait(200);
+	await (await page.$$('[role=option]'))[0].click();
+	await until(0);
+	check('the list goes to any of them', (await now()).map === 'First');
+	await jump(200_000);
+	const { time, wanted } = await now();
+	const back = await page.waitForFunction(() => viewer.state().slot === viewer.state().wanted, { timeout: 2000 }).then(() => true, () => false);
+	check('jumps in it too', Math.abs(time - 200_000) < 3000 && wanted >= 0 && back, [time, wanted]);
+	await end();
+	const ended = Date.now();
+	await until(1);
+	check('left alone the next starts by itself', Date.now() - ended > 8000 && (await now()).map === 'Second', Date.now() - ended);
+	await page.close();
+}
+
 const runs = [desk(), phone('upright', KnownDevices['iPhone 13']), phone('sideways', KnownDevices['iPhone 13 landscape'])];
-for (const { status, reason } of await Promise.allSettled(runs)) {
+const ran = [...await Promise.allSettled(runs), ...await Promise.allSettled([list()])];
+for (const { status, reason } of ran) {
 	if (status === 'rejected') {
 		check('ran to the end', false, String(reason.stack));
 	}
