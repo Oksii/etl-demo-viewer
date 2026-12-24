@@ -1,6 +1,9 @@
 SECURITY POLICY
 ===============
 
+For the demo viewer (`viewer/`, `src/client/cl_viewer.c`), open an issue in this repository that asks for a contact,
+without the details. The rest of this file is ET: Legacy's, for the game itself.
+
 ## SUPPORTED VERSIONS
 
 Only the latest version of the project is supported with security updates.

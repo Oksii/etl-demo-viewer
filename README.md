@@ -1,3 +1,8 @@
+> This is a fork of ET: Legacy that plays ETLTV recordings and players' demos in a browser. What it adds, how to
+> build it and how to put the player in a page is in [viewer/README.md](viewer/README.md). It is not made by the
+> ET: Legacy team: [open an issue here](https://github.com/Oksii/etl-demo-viewer/issues) if something is wrong with
+> it. All below is ET: Legacy's own README.
+
 ET: Legacy [![CI](https://github.com/etlegacy/etlegacy/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/etlegacy/etlegacy/actions/workflows/ci.yml?query=branch%3Amaster) [![ETLBuild](https://github.com/etlegacy/etlegacy/actions/workflows/build.yml/badge.svg?branch=master)](https://github.com/etlegacy/etlegacy/actions/workflows/build.yml) [![etlegacy](https://snapcraft.io/etlegacy/badge.svg)](https://snapcraft.io/etlegacy)  [![Analysis status](https://scan.coverity.com/projects/1160/badge.svg)](https://scan.coverity.com/projects/1160)  
 [![chat](https://img.shields.io/discord/260750790203932672.svg?logo=discord)](https://discord.gg/UBAZFys)
 ==========
