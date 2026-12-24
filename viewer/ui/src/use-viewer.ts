@@ -5,6 +5,7 @@ import {
 	type ViewerErrorReason,
 	type ViewerOptions,
 	type ViewerPlayer,
+	type ViewerRecording,
 	viewerErrorReason,
 } from './viewer.ts';
 import type { Bind } from './binds.ts';
@@ -20,6 +21,8 @@ export type ViewerStage =
 
 export type Playback = {
 	playing: boolean;
+	/** At the end of the recording. */
+	ended: boolean;
 	speed: number;
 	/** The slot followed, null in the free camera. */
 	followed: number | null;
@@ -28,7 +31,7 @@ export type Playback = {
 	wallhack: boolean;
 };
 
-/** What to play and how; read once, the game starts only once in a page. */
+/** What to play first and how; read once, the game starts only once in a page. */
 export type ViewerSource = Pick<
 	ViewerOptions,
 	'recording' | 'map' | 'config' | 'hud' | 'teams' | 'paksUrl' | 'mapsUrl' | 'onLog'
@@ -36,9 +39,11 @@ export type ViewerSource = Pick<
 	binds: Bind[];
 	/** The viewer, once it plays. */
 	onReady?: (viewer: Viewer) => void;
-	/** Where it begins, and on whom: the first player for null. */
-	start: { atMs: number; slot: number | null };
+	start: Start;
 };
+
+/** Where a recording begins, and on whom: the first player for null. */
+export type Start = { atMs: number; slot: number | null };
 
 /** What a phone draws when asked to stay cool. */
 const CAPPED_FPS = 30;
@@ -66,6 +71,7 @@ export function useViewer(source: ViewerSource) {
 	const [players, setPlayers] = useState<ViewerPlayer[]>([]);
 	const [playback, setPlayback] = useState<Playback>({
 		playing: true,
+		ended: false,
 		speed: 1,
 		followed: source.start.slot,
 		lengthMs: 0,
@@ -74,12 +80,16 @@ export function useViewer(source: ViewerSource) {
 	});
 	const [prompting, setPrompting] = useState(false);
 	const viewer = useRef<Viewer>(null);
+	/** Where the recording that comes up begins, until it did. `like` is who was followed in the one before. */
+	const begin = useRef<(Start & { change?: { like: string | undefined } }) | null>(source.start);
+	/** Another recording comes, and this one has nothing more to say. */
+	const leaving = useRef(false);
 	const initial = useRef({ source, volume, capped });
 
 	useEffect(() => {
 		const element = canvas.current;
 		if (!licensed || !element) return;
-		const { start, onReady, ...played } = initial.current.source;
+		const { onReady, start: _, ...played } = initial.current.source;
 		let gone = false;
 		let frame = 0;
 
@@ -91,23 +101,27 @@ export function useViewer(source: ViewerSource) {
 		};
 
 		const watch = (running: Viewer) => {
-			let begun = false;
 			let seenPlayers = '';
 			let nextPlayersAt = 0;
 			let seenPlayback = '';
 			const tick = () => {
 				frame = requestAnimationFrame(tick);
 				const state = running.state();
-				if (!state.active) return;
-				if (!begun) {
-					const { atMs, slot } = start;
+				if (!state.active || leaving.current) return;
+				if (begin.current) {
+					const { atMs, slot, change } = begin.current;
 					// A player's own demo begins on that player.
-					if (state.wanted < 0) {
-						const first = slot ?? running.players().find((p) => p.team === 'axis')?.slot;
+					if (state.wanted < 0 || change) {
+						const there = running.players().filter((p) => p.team !== 'spectator');
+						const first =
+							slot ??
+							there.find((p) => p.name === change?.like)?.slot ??
+							there.find((p) => p.team === 'axis')?.slot;
 						if (first === undefined) return;
 						running.follow(first);
 					}
-					begun = true;
+					begin.current = null;
+					setPlayback((p) => ({ ...p, ended: false, lengthMs: state.length }));
 					if (atMs > 0) {
 						clock.set(atMs);
 						setStage({ name: 'jump', toMs: atMs });
@@ -119,6 +133,7 @@ export function useViewer(source: ViewerSource) {
 				setStage((s) => (s.name === 'playing' ? s : { name: 'playing' }));
 				const now: Playback = {
 					playing: !state.paused && !state.ended,
+					ended: Boolean(state.ended),
 					speed: Number(state.speed.toFixed(2)),
 					followed: state.wanted < 0 ? null : state.wanted,
 					lengthMs: state.length,
@@ -181,7 +196,37 @@ export function useViewer(source: ViewerSource) {
 		viewer.current.seek(toMs);
 	};
 
+	const fail = (error: unknown) => {
+		console.error(error);
+		viewer.current?.pause();
+		setStage({ name: 'failed', reason: viewerErrorReason(error) });
+	};
+
 	return {
+		/** Downloads another recording meanwhile. What it gives plays it, for `change`. */
+		prepare: (next: ViewerRecording, onProgress: (loaded: number, total: number) => void) =>
+			viewer.current?.prepare(next, (_, loaded, total) => onProgress(loaded, total)),
+		/** Puts another recording in this one's place once it is downloaded. */
+		change: async (prepared: Promise<() => Promise<void>>, start: Promise<Start>) => {
+			leaving.current = true;
+			setStage({ name: 'download', loaded: 0, total: 0 });
+			viewer.current?.pause();
+			try {
+				const play = await prepared;
+				setStage({ name: 'map' });
+				const { followed } = playback;
+				const like = players.find((p) => p.slot === followed)?.name;
+				const from = await start;
+				await play();
+				begin.current = { ...from, change: { like } };
+				leaving.current = false;
+			} catch (error) {
+				fail(error);
+			}
+		},
+		/** How far the download is that `change` waits for. */
+		showProgress: (loaded: number, total: number) =>
+			setStage((s) => (s.name === 'download' ? { name: 'download', loaded, total } : s)),
 		canvas,
 		binds: source.binds,
 		licensed,

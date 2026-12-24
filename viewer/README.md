@@ -39,19 +39,20 @@ its own folder. It asks the page for nothing and calls no API: what it shows is 
 
 | Option | |
 | --- | --- |
-| `playlist` | the recordings, or functions that give a promise of one, called when its turn comes. One is played: `start.item`, or the first |
-| `start` | `{ item, time, slot }`: where to begin, `time` in ms from the start of the recording. Without one, a little before the first round |
+| `playlist` | the match's recordings in order, one for each map. With several there is a list of them in the bar, and at the end of one the next starts after ten seconds, unless the visitor cancels. One may be `{ label, load }`, `load` giving a promise of the recording: it is called when its turn comes, for a URL that would run out |
+| `start` | `{ item, time, slot }`: where to begin, `item` counted from 0, `time` in ms from the start of the recording. Without one, a little before the first round |
 | `config`, `hud`, `binds`, `paksUrl`, `mapsUrl`, `onLog` | as for the viewer below |
 | | With neither `config` nor `hud`, a recording is shown as gibhub.gg's broadcasts are, by `ui/src/broadcast.cfg` and `broadcast-hud.dat`. Pass `config: ''` for the game's own look. A player's own demo has the game's |
 | `huds`, `pickedHud` | for a player's own demo: the names of the HUDs in `hud` to choose from, and the one to begin with |
 | `back` | `{ href, label }`, the link in the corner |
 | `renderPreview(element, ms, wide)` | fills the card over the timeline for that moment. The element is the same every time. `wide` is for a phone, which has little height |
-| `onChange({ item, time, slot })` | every five seconds, and with every other player. The slot is `null` in the free camera |
+| `onChange({ item, time, slot })` | every five seconds, and with every other player and map. The slot is `null` in the free camera |
 | `onReady(viewer)` | the viewer itself, once it plays |
 
 | Recording | |
 | --- | --- |
 | `recording`, `map`, `teams` | as for the viewer below |
+| `label` | what the list of maps calls it, `map` if not given |
 | `image` | a picture for behind the loading screen |
 | `bytes` | its size, for the loading screen to tell the game's own files from it |
 | `rounds` | `[{ number, startMs, endMs }]`, marked on the timeline |
@@ -62,7 +63,8 @@ All times are ms from the start of the recording.
 
 `player.update(item, { rounds, events, playerNames })` gives what was not known at first, or has
 changed. `player.unmount()` takes the player away. The engine starts once in a page: load the page
-again to play another recording.
+again for another playlist. The next recording is downloaded in the last two minutes of the one
+before. A player's own demo is played alone, not in a list.
 
 The colours are CSS variables, set on the element or anything around it: `--etlp-accent`,
 `--etlp-accent-text`, `--etlp-surface`, `--etlp-surface-hover`, `--etlp-line`, `--etlp-track`,
@@ -110,6 +112,7 @@ It rejects with a `ViewerError`, whose `reason` is `license`, `webgl`, `recordin
 | `players()` | `[{ slot, team, name }]`, names with their colour codes |
 | `play()`, `pause()` | |
 | `seek(ms)` | kept within the recording. The player in view and the pause stay |
+| `prepare({ recording, map, teams }, onProgress)` | downloads another ETLTV recording while this one plays, and gives a promise of a function that plays it in its place. Call that once, and follow somebody again. `onProgress` is as `onLoading` |
 | `setSpeed(speed)` | 0.1 to 16 |
 | `setMaxFps(fps)` | at most so many pictures a second, 0 for as many as the screen shows |
 | `setVolume(volume)` | 0 to 1 |
@@ -117,12 +120,12 @@ It rejects with a `ViewerError`, whose `reason` is `license`, `webgl`, `recordin
 | `follow(slot)` | |
 | `freeCamera()` | from where the view is. Call it from a click or key: it takes the mouse, until Esc |
 | `toggleCamera()` | the free camera, and back to the player followed before |
-| `followNext(step)`, `followNearest()` | the next player on their feet in the HUD's order, or with -1 the one before; the one closest to the free camera |
+| `followNext(step)`, `followNearest()` | the next player in the HUD's order, or with -1 the one before; the one closest to the free camera. Both skip the gibbed and those in limbo, not the wounded |
 | `fly(forward, right, up)` | for a touch screen: moves the free camera until told otherwise, each -1 to 1 |
 | `turn(right, down)` | turns the free camera, in degrees |
 | `toggleScores()`, `toggleWallhack()` | as Tab and X do |
 | `toggleConsole()` | the game's console |
-| `close()` | stops the picture and the sound. Load the page again for another recording |
+| `close()` | stops the picture and the sound. Load the page again to start anew |
 
 The page owns mouse and keyboard. The engine takes them only:
 
@@ -133,7 +136,7 @@ The page owns mouse and keyboard. The engine takes them only:
 - the keys of the game's own demo viewer, unless a control on the page has the focus: the wheel
   over the picture and the number pad (4, 6, 8, 2, 5) for the speed, Enter for the view from
   outside with the arrows to turn and move it, Tab for the scores, F1 to F12 for the player the HUD
-  numbers so, a click on the picture for the next player on their feet (in the free camera, the nearest), F or Enter on
+  numbers so, a click on the picture for the next player not gibbed or in limbo (in the free camera, the nearest), F or Enter on
   the number pad for the free camera and back. A click that gives the window the focus does only that
 - X for players through walls and back (`r_wallhack`), and T, which only calls `onChat`
 

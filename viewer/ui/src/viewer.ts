@@ -26,7 +26,15 @@ export type ViewerPlayer = {
 	name: string;
 };
 
+/** One recording for the viewer. */
+export type ViewerRecording = Pick<ViewerOptions, 'recording' | 'map'> & { teams?: ViewerOptions['teams'] };
+
 export type Viewer = {
+	/** Downloads another recording; what it gives plays it in place of this one. */
+	prepare: (
+		next: ViewerRecording,
+		onProgress: (stage: 'download', loaded: number, total: number) => void,
+	) => Promise<() => Promise<void>>;
 	state: () => ViewerState;
 	players: () => ViewerPlayer[];
 	play: () => void;

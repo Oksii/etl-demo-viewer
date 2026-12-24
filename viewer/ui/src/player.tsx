@@ -9,12 +9,12 @@ import { Select } from './select.tsx';
 import { Shell } from './shell.tsx';
 import { Cover } from './stage.tsx';
 import { Timeline } from './timeline.tsx';
+import { UpNext } from './up-next.tsx';
 import { useLayout } from './use-layout.ts';
+import { beginning, labelOf, loadEntry, usePlaylist } from './use-playlist.ts';
 import { useViewer } from './use-viewer.ts';
 import { STYLES_URL } from './viewer.ts';
 
-/** Playback begins this long before the first round, not in the warmup. */
-const LEAD_IN_MS = 3_000;
 /** How often the page hears where playback is. */
 const TELL_EVERY_MS = 5_000;
 
@@ -22,7 +22,7 @@ const HUD_KEY = 'demo-viewer-hud';
 /** The game's own HUD, by the number cg_altHud has for it. */
 const GAME_HUD = '0';
 
-/** Fills the element with the player. The game starts once in a page: load it again for another. */
+/** Fills the element with the player. The game starts once in a page: load it again for another playlist. */
 export function mountPlayer(element: HTMLElement, options: PlayerOptions) {
 	const root = createRoot(element);
 	const changes = new Map<number, ItemChanges>();
@@ -41,11 +41,11 @@ export function mountPlayer(element: HTMLElement, options: PlayerOptions) {
 function Player({ options, changes }: { options: PlayerOptions; changes: ReadonlyMap<number, ItemChanges> }) {
 	const index = options.start?.item ?? 0;
 	const entry = options.playlist[index];
-	const [item, setItem] = useState(() => (typeof entry === 'function' ? null : entry));
+	const [first, setFirst] = useState(() => ('load' in entry ? null : entry));
 	const [failed, setFailed] = useState(false);
 	useEffect(() => {
-		if (typeof entry !== 'function') return;
-		entry().then(setItem, (error: unknown) => {
+		if (!('load' in entry)) return;
+		loadEntry(entry).then(setFirst, (error: unknown) => {
 			console.error(error);
 			setFailed(true);
 		});
@@ -53,8 +53,8 @@ function Player({ options, changes }: { options: PlayerOptions; changes: Readonl
 	return (
 		<>
 			<link rel="stylesheet" href={STYLES_URL} precedence="default" />
-			{item ? (
-				<Playing item={{ ...item, ...changes.get(index) }} index={index} options={options} />
+			{first ? (
+				<Playing first={{ index, item: first }} changes={changes} options={options} />
 			) : (
 				<div className="etlp">
 					<Cover>{failed ? 'The recording could not be found.' : 'Loading'}</Cover>
@@ -67,38 +67,49 @@ function Player({ options, changes }: { options: PlayerOptions; changes: Readonl
 const NO_ROUNDS: Round[] = [];
 const NO_EVENTS: TimelineEvent[] = [];
 
-function Playing({ item, index, options }: { item: Item; index: number; options: PlayerOptions }) {
-	const { rounds = NO_ROUNDS, events = NO_EVENTS, playerNames } = item;
+function Playing({
+	first,
+	changes,
+	options,
+}: {
+	first: { index: number; item: Item };
+	changes: ReadonlyMap<number, ItemChanges>;
+	options: PlayerOptions;
+}) {
 	const huds = options.huds ?? [];
 	const [hud, setHud] = useState(() => {
 		const kept = localStorage.getItem(HUD_KEY);
 		return kept !== null && (kept === GAME_HUD || huds.includes(kept)) ? kept : (options.pickedHud ?? GAME_HUD);
 	});
 	// A player's own demo shows nobody else.
-	const several = !isPlayersDemo(item.recording);
+	const several = !isPlayersDemo(first.item.recording);
 	const { config = '', hud: hudFile = '' } =
 		several && options.config === undefined && options.hud === undefined
 			? { config: broadcastConfig, hud: broadcastHud }
 			: options;
 	const viewer = useViewer({
-		recording: item.recording,
-		map: item.map,
+		recording: first.item.recording,
+		map: first.item.map,
 		config: `${config}\n${huds.length > 0 ? `set cg_altHud "${hud}"` : ''}`,
 		hud: hudFile,
 		binds: options.binds ?? [],
-		teams: item.teams ?? [],
+		teams: first.item.teams ?? [],
 		paksUrl: options.paksUrl,
 		mapsUrl: options.mapsUrl,
 		onLog: options.onLog,
 		onReady: options.onReady,
 		start: {
-			atMs: options.start?.time ?? Math.max(0, (rounds[0]?.startMs ?? 0) - LEAD_IN_MS),
+			atMs: options.start?.time ?? beginning({ ...first.item, ...changes.get(first.index) }),
 			slot: options.start?.slot ?? null,
 		},
 	});
 	const { clock, playback, shown } = viewer;
 	const { followed } = playback;
 	const layout = useLayout();
+	const { playlist } = options;
+	const { index, go, upNext, cancel, ...playing } = usePlaylist(playlist, first, changes, viewer);
+	const item = { ...playing.item, ...changes.get(index) };
+	const { rounds = NO_ROUNDS, events = NO_EVENTS, playerNames } = item;
 
 	const time = useClock(clock, TELL_EVERY_MS);
 	const { onChange } = options;
@@ -120,22 +131,37 @@ function Playing({ item, index, options }: { item: Item; index: number; options:
 			back={options.back}
 			players={several ? <PlayersButton {...list} keys={layout === 'desk'} /> : undefined}
 			playerList={several ? <PlayerList {...list} /> : undefined}
-			hud={
-				huds.length > 0 ? (
-					<Select
-						label="HUD"
-						value={hud}
-						onChange={(name) => {
-							setHud(name);
-							viewer.setHud(name);
-							localStorage.setItem(HUD_KEY, name);
-						}}
-						options={[
-							...huds.map((name) => ({ value: name, label: name })),
-							{ value: GAME_HUD, label: "The game's HUD" },
-						]}
-					/>
-				) : undefined
+			choices={
+				<>
+					{playlist.length > 1 ? (
+						<Select
+							label="Map"
+							value={String(index)}
+							onChange={(value) => go(Number(value))}
+							options={playlist.map((entry, i) => ({ value: String(i), label: labelOf(entry, i) }))}
+						/>
+					) : null}
+					{huds.length > 0 ? (
+						<Select
+							label="HUD"
+							value={hud}
+							onChange={(name) => {
+								setHud(name);
+								viewer.setHud(name);
+								localStorage.setItem(HUD_KEY, name);
+							}}
+							options={[
+								...huds.map((name) => ({ value: name, label: name })),
+								{ value: GAME_HUD, label: "The game's HUD" },
+							]}
+						/>
+					) : null}
+				</>
+			}
+			card={
+				upNext === null ? undefined : (
+					<UpNext label={labelOf(playlist[upNext], upNext)} onPlay={() => go(upNext)} onCancel={cancel} />
+				)
 			}
 			timeline={
 				<Timeline

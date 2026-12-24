@@ -219,13 +219,17 @@ try {
 
 	const view = async () => { await wait(400); return (await state()).origin; };
 	const apart = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
-	// the wounded are seen from outside as it is
-	await page.evaluate((all) => { viewer.follow(all.find(viewer.debug.alive)); }, players.map(({ slot }) => slot));
-	await wait(400);
-	await page.evaluate(() => viewer.pause());
-	const eyes = await view();
-	await page.keyboard.press('Enter');
-	const behind = await view();
+	let eyes, behind;
+	for (const { slot } of players) {
+		await page.evaluate((s) => { viewer.follow(s); viewer.play(); }, slot);
+		await wait(400);
+		await page.evaluate(() => viewer.pause());
+		eyes = await view();
+		await page.keyboard.press('Enter');
+		behind = await view();
+		if (apart(eyes, behind) > 30) break;
+		await page.keyboard.press('Enter'); // the wounded are seen from outside as it is: another one
+	}
 	await shot('outside');
 	for (let i = 0; i < 20; i++) await page.keyboard.press('ArrowLeft');
 	const side = await view();

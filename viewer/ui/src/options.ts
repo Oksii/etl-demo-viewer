@@ -19,6 +19,8 @@ export type Item = {
 	recording: string | File;
 	/** The map's name, the recording's own if not given. */
 	map?: string;
+	/** What to call it in the list of maps, its map's name if not given. */
+	label?: string;
 	/** A picture for behind the loading screen. */
 	image?: string;
 	/** The recording's size: the loading screen tells the game's own files from it. */
@@ -31,12 +33,16 @@ export type Item = {
 	playerNames?: Record<number, string>;
 };
 
+/** One whose rest is asked for when its turn comes, for a URL that would run out. */
+export type LaterItem = { label: string; load: () => Promise<Item> };
+export type Entry = Item | LaterItem;
+
 /** What can come later, or change while it plays. */
 export type ItemChanges = Pick<Item, 'rounds' | 'events' | 'playerNames'>;
 
 export type PlayerOptions = {
-	/** The maps in order. A function is called when its turn comes, for a URL that would run out. */
-	playlist: (Item | (() => Promise<Item>))[];
+	/** The maps in order. */
+	playlist: Entry[];
 	/** Where to begin. Without a time, a little before the first round. */
 	start?: { item?: number; time?: number; slot?: number };
 	/** Text of a config, run before the renderer starts. With neither this nor a HUD, a recording gets gibhub's broadcast look. */
@@ -56,7 +62,7 @@ export type PlayerOptions = {
 	 * the same every time. `wide` is for a phone: there is no height for much.
 	 */
 	renderPreview?: (element: HTMLElement, ms: number, wide: boolean) => void;
-	/** Every few seconds and with every other player, for the page's link. The slot is null in the free camera. */
+	/** Every few seconds, and with every other player and map, for the page's link. The slot is null in the free camera. */
 	onChange?: (now: { item: number; time: number; slot: number | null }) => void;
 	/** Folders of the game's paks and of the maps, dl.etl.lol if not given. */
 	paksUrl?: string;
