@@ -33,6 +33,7 @@
  */
 
 #include "tvg_local.h"
+#include "tvg_etpro.h"
 
 #ifdef FEATURE_LUA
 #include "tvg_lua.h"
@@ -296,6 +297,10 @@ Q_EXPORT intptr_t vmMain(intptr_t command, intptr_t arg0, intptr_t arg1, intptr_
 		return -1;
 	case GAME_ETTV:
 		return 0;
+	case GAME_ETPRO_SKIPFRAME:
+	case GAME_ETPRO_SAVESTATE:
+	case GAME_ETPRO_LOADSTATE:
+		return ETPro_Main(command, arg0, arg1, arg2);
 	default:
 		G_Printf("Bad game export type: %ld\n", (long int) command);
 		break;
@@ -629,6 +634,8 @@ void TVG_InitGame(int levelTime, int randomSeed, int restart, int etLegacyServer
 	G_Printf("%sNo Lua API available\n", S_COLOR_BLUE);
 #endif
 
+	ETPro_Init(restart);
+
 	// parse the key/value pairs and spawn gentities
 	TVG_SpawnEntitiesFromString();
 
@@ -663,6 +670,8 @@ void TVG_ShutdownGame(int restart)
 #endif
 
 	G_Printf("==== TVShutdownGame (%i - %s) ====\n", restart, level.rawmapname);
+
+	ETPro_Shutdown(restart);
 
 	// time
 	time(&aclock);
@@ -958,7 +967,7 @@ void TVG_RunFrame(int levelTime)
 	level.frameTime    = level.time - level.previousTime;
 
 	level.numValidMasterClients = 0;
-	validFrame                  = trap_TVG_GetPlayerstate(-1, &level.ettvMasterPs);
+	validFrame                  = ETPro_GetPlayerstate(-1, &level.ettvMasterPs);
 
 	if (validFrame)
 	{
@@ -967,7 +976,7 @@ void TVG_RunFrame(int levelTime)
 
 		for (i = 0; i < MAX_CLIENTS; i++)
 		{
-			level.ettvMasterClients[i].valid = trap_TVG_GetPlayerstate(i, &level.ettvMasterClients[i].ps);
+			level.ettvMasterClients[i].valid = ETPro_GetPlayerstate(i, &level.ettvMasterClients[i].ps);
 
 			if (level.ettvMasterClients[i].valid)
 			{
@@ -977,6 +986,8 @@ void TVG_RunFrame(int levelTime)
 
 		level.validMasterClients[level.numValidMasterClients++] = level.ettvMasterPs.clientNum;
 	}
+
+	ETPro_RunFrame();
 
 	if (!queueSeconds && validFrame && oldPMType != level.ettvMasterPs.pm_type)
 	{

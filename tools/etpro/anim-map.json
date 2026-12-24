@@ -1,0 +1,1401 @@
+{
+ "_source": "a comparison of both games' human_base.anim (see gen_anims.py)",
+ "anim_counts": {
+  "vanilla": 232,
+  "etl": 209
+ },
+ "anim": {
+  "0": {
+   "vanilla": "death_machinegun_1",
+   "etl": "default_animation",
+   "etl_index": 0,
+   "method": "exact_frames"
+  },
+  "1": {
+   "vanilla": "dead_machinegun_1",
+   "etl": "dead_corpse",
+   "etl_index": 1,
+   "method": "exact_frames"
+  },
+  "2": {
+   "vanilla": "death_rifle_head_2",
+   "etl": "death_general",
+   "etl_index": 2,
+   "method": "semantic"
+  },
+  "3": {
+   "vanilla": "death_machinegun_2",
+   "etl": "default_animation",
+   "etl_index": 0,
+   "method": "exact_frames"
+  },
+  "4": {
+   "vanilla": "dead_machinegun_2",
+   "etl": "dead_corpse",
+   "etl_index": 1,
+   "method": "exact_frames"
+  },
+  "5": {
+   "vanilla": "death_gut",
+   "etl": "death_general",
+   "etl_index": 2,
+   "method": "semantic"
+  },
+  "6": {
+   "vanilla": "dead_gut",
+   "etl": "dead_corpse",
+   "etl_index": 1,
+   "method": "semantic"
+  },
+  "7": {
+   "vanilla": "death_machinegun_3",
+   "etl": "dead_corpse",
+   "etl_index": 1,
+   "method": "exact_frames"
+  },
+  "8": {
+   "vanilla": "wounded_idle_1",
+   "etl": "wounded_idle_1",
+   "etl_index": 6,
+   "method": "same_name"
+  },
+  "9": {
+   "vanilla": "revive",
+   "etl": "revive",
+   "etl_index": 7,
+   "method": "same_name"
+  },
+  "10": {
+   "vanilla": "stand_binoculars",
+   "etl": "idle_binoculars",
+   "etl_index": 8,
+   "method": "exact_frames"
+  },
+  "11": {
+   "vanilla": "stand_radio",
+   "etl": "stand_radio",
+   "etl_index": 9,
+   "method": "same_name"
+  },
+  "12": {
+   "vanilla": "pain_head",
+   "etl": null,
+   "etl_index": null,
+   "method": "hold_previous"
+  },
+  "13": {
+   "vanilla": "pain_chest",
+   "etl": null,
+   "etl_index": null,
+   "method": "hold_previous"
+  },
+  "14": {
+   "vanilla": "pain_gut",
+   "etl": null,
+   "etl_index": null,
+   "method": "hold_previous"
+  },
+  "15": {
+   "vanilla": "pain_groin",
+   "etl": null,
+   "etl_index": null,
+   "method": "hold_previous"
+  },
+  "16": {
+   "vanilla": "pain_shoulderr",
+   "etl": null,
+   "etl_index": null,
+   "method": "hold_previous"
+  },
+  "17": {
+   "vanilla": "pain_shoulderl",
+   "etl": null,
+   "etl_index": null,
+   "method": "hold_previous"
+  },
+  "18": {
+   "vanilla": "pain_kneer",
+   "etl": null,
+   "etl_index": null,
+   "method": "hold_previous"
+  },
+  "19": {
+   "vanilla": "pain_kneel",
+   "etl": null,
+   "etl_index": null,
+   "method": "hold_previous"
+  },
+  "20": {
+   "vanilla": "pain_daze",
+   "etl": null,
+   "etl_index": null,
+   "method": "hold_previous"
+  },
+  "21": {
+   "vanilla": "pain_fire",
+   "etl": null,
+   "etl_index": null,
+   "method": "hold_previous"
+  },
+  "22": {
+   "vanilla": "pain_cr_head",
+   "etl": null,
+   "etl_index": null,
+   "method": "hold_previous"
+  },
+  "23": {
+   "vanilla": "pain_cr_shoulderr",
+   "etl": null,
+   "etl_index": null,
+   "method": "hold_previous"
+  },
+  "24": {
+   "vanilla": "pain_cr_shoulderl",
+   "etl": null,
+   "etl_index": null,
+   "method": "hold_previous"
+  },
+  "25": {
+   "vanilla": "relaxed_idle_2h_1",
+   "etl": "stand_machinegun",
+   "etl_index": 35,
+   "method": "semantic"
+  },
+  "26": {
+   "vanilla": "relaxed_idle_1h_1",
+   "etl": "stand_pistolb",
+   "etl_index": 47,
+   "method": "semantic"
+  },
+  "27": {
+   "vanilla": "relaxed_idle_no",
+   "etl": "alert_crchidle_1h",
+   "etl_index": 19,
+   "method": "semantic"
+  },
+  "28": {
+   "vanilla": "relaxed_walk_2h_1",
+   "etl": "relaxed_walk_1h_1",
+   "etl_index": 10,
+   "method": "semantic"
+  },
+  "29": {
+   "vanilla": "relaxed_walk_2h_2",
+   "etl": "relaxed_walk_1h_1",
+   "etl_index": 10,
+   "method": "semantic"
+  },
+  "30": {
+   "vanilla": "relaxed_walk_1h_1",
+   "etl": "relaxed_walk_1h_1",
+   "etl_index": 10,
+   "method": "same_name"
+  },
+  "31": {
+   "vanilla": "relaxed_walk_1h_2",
+   "etl": "relaxed_walk_1h_1",
+   "etl_index": 10,
+   "method": "semantic"
+  },
+  "32": {
+   "vanilla": "relaxed_walk_no",
+   "etl": "satchel_remote_walk",
+   "etl_index": 174,
+   "method": "near_exact_frames"
+  },
+  "33": {
+   "vanilla": "alert_idle_2h",
+   "etl": "stand_machinegun",
+   "etl_index": 35,
+   "method": "semantic"
+  },
+  "34": {
+   "vanilla": "alert_idle_1h",
+   "etl": "stand_pistolb",
+   "etl_index": 47,
+   "method": "semantic"
+  },
+  "35": {
+   "vanilla": "alert_walk_2h",
+   "etl": "relaxed_walk_1h_1",
+   "etl_index": 10,
+   "method": "semantic"
+  },
+  "36": {
+   "vanilla": "alert_walk_1h",
+   "etl": "relaxed_walk_1h_1",
+   "etl_index": 10,
+   "method": "semantic"
+  },
+  "37": {
+   "vanilla": "alert_run_2h",
+   "etl": "alert_run_2h",
+   "etl_index": 12,
+   "method": "same_name"
+  },
+  "38": {
+   "vanilla": "alert_run_1h",
+   "etl": "alert_run_1h",
+   "etl_index": 13,
+   "method": "same_name"
+  },
+  "39": {
+   "vanilla": "alert_run_no",
+   "etl": "alert_run_no",
+   "etl_index": 14,
+   "method": "same_name"
+  },
+  "40": {
+   "vanilla": "alert_crch_2h",
+   "etl": "alert_crch_2h",
+   "etl_index": 15,
+   "method": "same_name"
+  },
+  "41": {
+   "vanilla": "alert_crch_1h",
+   "etl": "alert_crch_1h",
+   "etl_index": 16,
+   "method": "same_name"
+  },
+  "42": {
+   "vanilla": "alert_crchidle_2h",
+   "etl": "alert_crchidle_2h",
+   "etl_index": 18,
+   "method": "same_name"
+  },
+  "43": {
+   "vanilla": "alert_crchidle_1h",
+   "etl": "alert_crchidle_1h",
+   "etl_index": 19,
+   "method": "same_name"
+  },
+  "44": {
+   "vanilla": "alert_bk_2h",
+   "etl": "alert_bk_2h",
+   "etl_index": 20,
+   "method": "same_name"
+  },
+  "45": {
+   "vanilla": "alert_bk_1h",
+   "etl": "alert_bk_1h",
+   "etl_index": 21,
+   "method": "same_name"
+  },
+  "46": {
+   "vanilla": "alert_crbk_1h",
+   "etl": "alert_crbk_1h",
+   "etl_index": 22,
+   "method": "same_name"
+  },
+  "47": {
+   "vanilla": "alert_crbk_2h",
+   "etl": "alert_crbk_2h",
+   "etl_index": 23,
+   "method": "same_name"
+  },
+  "48": {
+   "vanilla": "alert_strafe_1h_r",
+   "etl": "alert_run_1h",
+   "etl_index": 13,
+   "method": "semantic"
+  },
+  "49": {
+   "vanilla": "alert_strafe_1h_l",
+   "etl": "alert_run_1h",
+   "etl_index": 13,
+   "method": "semantic"
+  },
+  "50": {
+   "vanilla": "firing_crch_2h",
+   "etl": "firing_crch_2h",
+   "etl_index": 27,
+   "method": "same_name"
+  },
+  "51": {
+   "vanilla": "firing_crch_1h",
+   "etl": "firing_crbk_1h",
+   "etl_index": 30,
+   "method": "semantic"
+  },
+  "52": {
+   "vanilla": "firing_run_2h",
+   "etl": "firing_alert_run_2h",
+   "etl_index": 24,
+   "method": "semantic"
+  },
+  "53": {
+   "vanilla": "firing_run_1h",
+   "etl": "alert_run_1h",
+   "etl_index": 13,
+   "method": "semantic"
+  },
+  "54": {
+   "vanilla": "firing_bk_2h",
+   "etl": "firing_bk_2h",
+   "etl_index": 29,
+   "method": "same_name"
+  },
+  "55": {
+   "vanilla": "firing_bk_1h",
+   "etl": "alert_bk_1h",
+   "etl_index": 21,
+   "method": "semantic"
+  },
+  "56": {
+   "vanilla": "firing_crbk_1h",
+   "etl": "firing_crbk_1h",
+   "etl_index": 30,
+   "method": "same_name"
+  },
+  "57": {
+   "vanilla": "firing_crbk_2h",
+   "etl": "firing_crbk_2h",
+   "etl_index": 31,
+   "method": "same_name"
+  },
+  "58": {
+   "vanilla": "firing_strafe_2h_r",
+   "etl": "firing_alert_run_2h",
+   "etl_index": 24,
+   "method": "semantic"
+  },
+  "59": {
+   "vanilla": "firing_strafe_2h_l",
+   "etl": "firing_alert_run_2h",
+   "etl_index": 24,
+   "method": "semantic"
+  },
+  "60": {
+   "vanilla": "firing_strafe_1h_r",
+   "etl": "alert_run_1h",
+   "etl_index": 13,
+   "method": "semantic"
+  },
+  "61": {
+   "vanilla": "firing_strafe_1h_l",
+   "etl": "alert_run_1h",
+   "etl_index": 13,
+   "method": "semantic"
+  },
+  "62": {
+   "vanilla": "raise_machinegun",
+   "etl": "raise_machinegun",
+   "etl_index": 32,
+   "method": "same_name"
+  },
+  "63": {
+   "vanilla": "stand_machinegun",
+   "etl": "stand_machinegun",
+   "etl_index": 35,
+   "method": "same_name"
+  },
+  "64": {
+   "vanilla": "firing_machinegun",
+   "etl": "firing_machinegun",
+   "etl_index": 36,
+   "method": "same_name"
+  },
+  "65": {
+   "vanilla": "reload_machinegun",
+   "etl": "reload_machinegun",
+   "etl_index": 37,
+   "method": "same_name"
+  },
+  "66": {
+   "vanilla": "reload_machinegun_cr",
+   "etl": "reload_machinegun_cr",
+   "etl_index": 38,
+   "method": "same_name"
+  },
+  "67": {
+   "vanilla": "raise_pistola",
+   "etl": "raise_pistola",
+   "etl_index": 44,
+   "method": "same_name"
+  },
+  "68": {
+   "vanilla": "raise_pistolb",
+   "etl": "raise_pistola",
+   "etl_index": 44,
+   "method": "semantic"
+  },
+  "69": {
+   "vanilla": "stand_pistola",
+   "etl": "stand_pistolb",
+   "etl_index": 47,
+   "method": "semantic"
+  },
+  "70": {
+   "vanilla": "firing_pistola_1",
+   "etl": "firing_pistol",
+   "etl_index": 48,
+   "method": "semantic"
+  },
+  "71": {
+   "vanilla": "firing_pistola_2",
+   "etl": "firing_pistol",
+   "etl_index": 48,
+   "method": "semantic"
+  },
+  "72": {
+   "vanilla": "reload_pistol",
+   "etl": "reload_pistol",
+   "etl_index": 45,
+   "method": "same_name"
+  },
+  "73": {
+   "vanilla": "reload_pistol_cr",
+   "etl": "reload_pistol",
+   "etl_index": 45,
+   "method": "semantic"
+  },
+  "74": {
+   "vanilla": "stand_pistolb",
+   "etl": "stand_pistolb",
+   "etl_index": 47,
+   "method": "same_name"
+  },
+  "75": {
+   "vanilla": "firing_pistolb_1",
+   "etl": "firing_pistolb_1",
+   "etl_index": 49,
+   "method": "same_name"
+  },
+  "76": {
+   "vanilla": "firing_pistolb_2",
+   "etl": "firing_pistolb_2",
+   "etl_index": 50,
+   "method": "same_name"
+  },
+  "77": {
+   "vanilla": "raise_rifle",
+   "etl": "reload_bazooka",
+   "etl_index": 90,
+   "method": "exact_frames"
+  },
+  "78": {
+   "vanilla": "stand_rifle",
+   "etl": "stand_rifle",
+   "etl_index": 51,
+   "method": "same_name"
+  },
+  "79": {
+   "vanilla": "firing_rifle",
+   "etl": "firing_rifle",
+   "etl_index": 53,
+   "method": "same_name"
+  },
+  "80": {
+   "vanilla": "reload_rifle",
+   "etl": "reload_rifle",
+   "etl_index": 54,
+   "method": "same_name"
+  },
+  "81": {
+   "vanilla": "firing_rifle2",
+   "etl": "firing_machinegun",
+   "etl_index": 36,
+   "method": "exact_frames"
+  },
+  "82": {
+   "vanilla": "raise_grenade",
+   "etl": "raise_grenade",
+   "etl_index": 55,
+   "method": "same_name"
+  },
+  "83": {
+   "vanilla": "stand_grenade",
+   "etl": "stand_grenade",
+   "etl_index": 56,
+   "method": "same_name"
+  },
+  "84": {
+   "vanilla": "firing_grenadeb",
+   "etl": "firing_grenadeb",
+   "etl_index": 58,
+   "method": "same_name"
+  },
+  "85": {
+   "vanilla": "firing_grenadea",
+   "etl": "firing_smoke_grenade",
+   "etl_index": 64,
+   "method": "near_exact_frames"
+  },
+  "86": {
+   "vanilla": "stand_mg42",
+   "etl": "stand_mg42",
+   "etl_index": 66,
+   "method": "same_name"
+  },
+  "87": {
+   "vanilla": "firing_mg42",
+   "etl": "firing_mg42",
+   "etl_index": 67,
+   "method": "same_name"
+  },
+  "88": {
+   "vanilla": "turn_l_mg42",
+   "etl": "stand_mg42",
+   "etl_index": 66,
+   "method": "semantic"
+  },
+  "89": {
+   "vanilla": "turn_r_mg42",
+   "etl": "stand_mg42",
+   "etl_index": 66,
+   "method": "semantic"
+  },
+  "90": {
+   "vanilla": "raise_knife",
+   "etl": "raise_knife",
+   "etl_index": 68,
+   "method": "same_name"
+  },
+  "91": {
+   "vanilla": "stand_knife",
+   "etl": "stand_knife",
+   "etl_index": 69,
+   "method": "same_name"
+  },
+  "92": {
+   "vanilla": "firing_knifea",
+   "etl": "firing_knife",
+   "etl_index": 70,
+   "method": "semantic"
+  },
+  "93": {
+   "vanilla": "drop",
+   "etl": null,
+   "etl_index": null,
+   "method": "hold_previous"
+  },
+  "94": {
+   "vanilla": "climb_up",
+   "etl": "climb_up",
+   "etl_index": 71,
+   "method": "same_name"
+  },
+  "95": {
+   "vanilla": "climb_dis",
+   "etl": "climb_dis",
+   "etl_index": 72,
+   "method": "same_name"
+  },
+  "96": {
+   "vanilla": "climb_start",
+   "etl": "climb_up",
+   "etl_index": 71,
+   "method": "semantic"
+  },
+  "97": {
+   "vanilla": "climb_down",
+   "etl": "climb_down",
+   "etl_index": 73,
+   "method": "same_name"
+  },
+  "98": {
+   "vanilla": "jump_1step_2h",
+   "etl": "jump_1step_2h",
+   "etl_index": 74,
+   "method": "same_name"
+  },
+  "99": {
+   "vanilla": "jump_1step_1h",
+   "etl": "jump_1step_1h",
+   "etl_index": 78,
+   "method": "same_name"
+  },
+  "100": {
+   "vanilla": "jump_nostep_1h",
+   "etl": "jump_nostep_1h",
+   "etl_index": 80,
+   "method": "same_name"
+  },
+  "101": {
+   "vanilla": "swim_2h",
+   "etl": "swim_2h",
+   "etl_index": 81,
+   "method": "same_name"
+  },
+  "102": {
+   "vanilla": "swim_1h",
+   "etl": "swim_1h",
+   "etl_index": 82,
+   "method": "same_name"
+  },
+  "103": {
+   "vanilla": "turn_1h_r",
+   "etl": "turn_machinegun_r",
+   "etl_index": 83,
+   "method": "semantic"
+  },
+  "104": {
+   "vanilla": "turn_machinegun_r",
+   "etl": "turn_machinegun_r",
+   "etl_index": 83,
+   "method": "same_name"
+  },
+  "105": {
+   "vanilla": "turn_crch_r",
+   "etl": "turn_crch_r",
+   "etl_index": 84,
+   "method": "same_name"
+  },
+  "106": {
+   "vanilla": "turn_crch_l",
+   "etl": "turn_crch_l",
+   "etl_index": 85,
+   "method": "same_name"
+  },
+  "107": {
+   "vanilla": "medic_revive",
+   "etl": null,
+   "etl_index": null,
+   "method": "hold_previous"
+  },
+  "108": {
+   "vanilla": "eng_hammer_firing",
+   "etl": "firing_pliers",
+   "etl_index": 93,
+   "method": "semantic"
+  },
+  "109": {
+   "vanilla": "eng_construction",
+   "etl": "firing_pliers",
+   "etl_index": 93,
+   "method": "semantic"
+  },
+  "110": {
+   "vanilla": "raise_panzer",
+   "etl": "raise_panzer",
+   "etl_index": 86,
+   "method": "same_name"
+  },
+  "111": {
+   "vanilla": "stand_panzer",
+   "etl": "stand_panzer",
+   "etl_index": 87,
+   "method": "same_name"
+  },
+  "112": {
+   "vanilla": "firing_panzer",
+   "etl": "firing_panzer",
+   "etl_index": 88,
+   "method": "same_name"
+  },
+  "113": {
+   "vanilla": "reload_panzer",
+   "etl": null,
+   "etl_index": null,
+   "method": "hold_previous"
+  },
+  "114": {
+   "vanilla": "raise_binoculars",
+   "etl": "idle_binoculars",
+   "etl_index": 8,
+   "method": "semantic"
+  },
+  "115": {
+   "vanilla": "firing_pliers",
+   "etl": "firing_pliers",
+   "etl_index": 93,
+   "method": "same_name"
+  },
+  "116": {
+   "vanilla": "firing_syringe",
+   "etl": "firing_syringe",
+   "etl_index": 96,
+   "method": "same_name"
+  },
+  "117": {
+   "vanilla": "raise_medpack",
+   "etl": "raise_medpack",
+   "etl_index": 97,
+   "method": "same_name"
+  },
+  "118": {
+   "vanilla": "stand_medpack",
+   "etl": "stand_medpack",
+   "etl_index": 98,
+   "method": "same_name"
+  },
+  "119": {
+   "vanilla": "run_medpack",
+   "etl": "run_medpack",
+   "etl_index": 99,
+   "method": "same_name"
+  },
+  "120": {
+   "vanilla": "raise_sniper",
+   "etl": "raise_sniper",
+   "etl_index": 100,
+   "method": "same_name"
+  },
+  "121": {
+   "vanilla": "alert_run_srifle",
+   "etl": "alert_run_srifle",
+   "etl_index": 102,
+   "method": "same_name"
+  },
+  "122": {
+   "vanilla": "alert_crch_srifle",
+   "etl": "alert_crch_srifle",
+   "etl_index": 103,
+   "method": "same_name"
+  },
+  "123": {
+   "vanilla": "alert_crchidle_srifle",
+   "etl": "alert_crchidle_srifle",
+   "etl_index": 104,
+   "method": "same_name"
+  },
+  "124": {
+   "vanilla": "alert_bk_srifle",
+   "etl": "alert_bk_srifle",
+   "etl_index": 105,
+   "method": "same_name"
+  },
+  "125": {
+   "vanilla": "alert_crbk_srifle",
+   "etl": "alert_crbk_srifle",
+   "etl_index": 106,
+   "method": "same_name"
+  },
+  "126": {
+   "vanilla": "firing_crch_srifle",
+   "etl": "firing_crch_srifle",
+   "etl_index": 107,
+   "method": "same_name"
+  },
+  "127": {
+   "vanilla": "firing_run_srifle",
+   "etl": "firing_run_srifle",
+   "etl_index": 108,
+   "method": "same_name"
+  },
+  "128": {
+   "vanilla": "firing_bk_srifle",
+   "etl": "firing_bk_srifle",
+   "etl_index": 109,
+   "method": "same_name"
+  },
+  "129": {
+   "vanilla": "firing_srifle",
+   "etl": "firing_srifle",
+   "etl_index": 110,
+   "method": "same_name"
+  },
+  "130": {
+   "vanilla": "raise_srifle",
+   "etl": "raise_sniper",
+   "etl_index": 100,
+   "method": "semantic"
+  },
+  "131": {
+   "vanilla": "stand_srifle",
+   "etl": "stand_srifle",
+   "etl_index": 112,
+   "method": "same_name"
+  },
+  "132": {
+   "vanilla": "reload_srifle",
+   "etl": "reload_rifle",
+   "etl_index": 54,
+   "method": "semantic"
+  },
+  "133": {
+   "vanilla": "tools",
+   "etl": "firing_pliers",
+   "etl_index": 93,
+   "method": "semantic"
+  },
+  "134": {
+   "vanilla": "tunning_radio_in",
+   "etl": "stand_radio",
+   "etl_index": 9,
+   "method": "semantic"
+  },
+  "135": {
+   "vanilla": "tunning_radio",
+   "etl": "stand_radio",
+   "etl_index": 9,
+   "method": "semantic"
+  },
+  "136": {
+   "vanilla": "nazi_salute",
+   "etl": null,
+   "etl_index": null,
+   "method": "hold_previous"
+  },
+  "137": {
+   "vanilla": "base_frame",
+   "etl": null,
+   "etl_index": null,
+   "method": "hold_previous"
+  },
+  "138": {
+   "vanilla": "attach_silencer",
+   "etl": "attach_silencer",
+   "etl_index": 114,
+   "method": "same_name"
+  },
+  "139": {
+   "vanilla": "detach_silencer",
+   "etl": "detach_silencer",
+   "etl_index": 115,
+   "method": "same_name"
+  },
+  "140": {
+   "vanilla": "reload_grenlauncher",
+   "etl": "attach_grenlauncher",
+   "etl_index": 119,
+   "method": "near_exact_frames"
+  },
+  "141": {
+   "vanilla": "stand_grenlauncher",
+   "etl": "stand_grenlauncher",
+   "etl_index": 116,
+   "method": "same_name"
+  },
+  "142": {
+   "vanilla": "firing_grenlauncher",
+   "etl": "firing_grenlauncher",
+   "etl_index": 117,
+   "method": "same_name"
+  },
+  "143": {
+   "vanilla": "raise_grenlauncher",
+   "etl": "raise_grenlauncher",
+   "etl_index": 118,
+   "method": "same_name"
+  },
+  "144": {
+   "vanilla": "detach_grenlauncher",
+   "etl": "detach_grenlauncher",
+   "etl_index": 120,
+   "method": "same_name"
+  },
+  "145": {
+   "vanilla": "stand_mobilemg42",
+   "etl": "stand_mobilemg42",
+   "etl_index": 121,
+   "method": "same_name"
+  },
+  "146": {
+   "vanilla": "firing_mobilemg42",
+   "etl": "firing_mobilemg42",
+   "etl_index": 122,
+   "method": "same_name"
+  },
+  "147": {
+   "vanilla": "reload_mobilemg42",
+   "etl": "reload_mobilemg42",
+   "etl_index": 123,
+   "method": "same_name"
+  },
+  "148": {
+   "vanilla": "raise_mobilemg42",
+   "etl": "raise_mobilemg42",
+   "etl_index": 124,
+   "method": "same_name"
+  },
+  "149": {
+   "vanilla": "mortar_reload",
+   "etl": null,
+   "etl_index": null,
+   "method": "hold_previous"
+  },
+  "150": {
+   "vanilla": "mortar_deployed",
+   "etl": "mortar_deployed",
+   "etl_index": 127,
+   "method": "same_name"
+  },
+  "151": {
+   "vanilla": "mortar_fire",
+   "etl": "mortar_fire",
+   "etl_index": 128,
+   "method": "same_name"
+  },
+  "152": {
+   "vanilla": "mortar_drop_dep",
+   "etl": "mortar_deployed",
+   "etl_index": 127,
+   "method": "semantic"
+  },
+  "153": {
+   "vanilla": "mortar_raise_dep",
+   "etl": "mortar_deployed",
+   "etl_index": 127,
+   "method": "semantic"
+  },
+  "154": {
+   "vanilla": "mortar_drop",
+   "etl": "e_mortar_stand",
+   "etl_index": 175,
+   "method": "semantic"
+  },
+  "155": {
+   "vanilla": "satchel_remote_raise",
+   "etl": "satchel_remote_raise",
+   "etl_index": 131,
+   "method": "same_name"
+  },
+  "156": {
+   "vanilla": "satchel_remote_stand",
+   "etl": "satchel_remote_stand",
+   "etl_index": 132,
+   "method": "same_name"
+  },
+  "157": {
+   "vanilla": "satchel_remote_fire",
+   "etl": "satchel_remote_fire",
+   "etl_index": 133,
+   "method": "same_name"
+  },
+  "158": {
+   "vanilla": "satchel_remote_drop",
+   "etl": "satchel_remote_stand",
+   "etl_index": 132,
+   "method": "semantic"
+  },
+  "159": {
+   "vanilla": "self_inject",
+   "etl": "self_inject",
+   "etl_index": 134,
+   "method": "same_name"
+  },
+  "160": {
+   "vanilla": "prone_crawl",
+   "etl": "prone_crawl",
+   "etl_index": 135,
+   "method": "same_name"
+  },
+  "161": {
+   "vanilla": "prone_crawl_bk",
+   "etl": "prone_crawl_bk",
+   "etl_index": 136,
+   "method": "same_name"
+  },
+  "162": {
+   "vanilla": "prone_pistol_switch",
+   "etl": "prone_pistol_switch",
+   "etl_index": 137,
+   "method": "same_name"
+  },
+  "163": {
+   "vanilla": "prone_pistol_fire",
+   "etl": "prone_pistol_fire",
+   "etl_index": 138,
+   "method": "same_name"
+  },
+  "164": {
+   "vanilla": "prone_pistol_reload",
+   "etl": "prone_pistol_reload",
+   "etl_index": 139,
+   "method": "same_name"
+  },
+  "165": {
+   "vanilla": "prone_pistol_idle",
+   "etl": "prone_pistol_idle",
+   "etl_index": 141,
+   "method": "same_name"
+  },
+  "166": {
+   "vanilla": "prone_rifle_switch",
+   "etl": "prone_rifle_switch",
+   "etl_index": 142,
+   "method": "same_name"
+  },
+  "167": {
+   "vanilla": "prone_rifle_fire",
+   "etl": "prone_rifle_fire",
+   "etl_index": 143,
+   "method": "same_name"
+  },
+  "168": {
+   "vanilla": "prone_rifle_reload",
+   "etl": "prone_rifle_reload",
+   "etl_index": 144,
+   "method": "same_name"
+  },
+  "169": {
+   "vanilla": "prone_rifle_idle",
+   "etl": "prone_rifle_idle",
+   "etl_index": 145,
+   "method": "same_name"
+  },
+  "170": {
+   "vanilla": "prone_rifle_sswitch",
+   "etl": "prone_rifle_switch",
+   "etl_index": 142,
+   "method": "semantic"
+  },
+  "171": {
+   "vanilla": "prone_rifle_sidle",
+   "etl": "prone_rifle_idle",
+   "etl_index": 145,
+   "method": "semantic"
+  },
+  "172": {
+   "vanilla": "prone_rifle_sfire",
+   "etl": "prone_rifle_fire",
+   "etl_index": 143,
+   "method": "semantic"
+  },
+  "173": {
+   "vanilla": "prone_mg_switch",
+   "etl": "prone_mg_switch",
+   "etl_index": 146,
+   "method": "same_name"
+  },
+  "174": {
+   "vanilla": "prone_mg_fire",
+   "etl": "prone_mg_fire",
+   "etl_index": 147,
+   "method": "same_name"
+  },
+  "175": {
+   "vanilla": "prone_mg_reload",
+   "etl": "prone_mg_reload",
+   "etl_index": 148,
+   "method": "same_name"
+  },
+  "176": {
+   "vanilla": "prone_mg_idle",
+   "etl": "prone_mg_idle",
+   "etl_index": 150,
+   "method": "same_name"
+  },
+  "177": {
+   "vanilla": "prone_mg42_switch",
+   "etl": "prone_mg42_switch",
+   "etl_index": 151,
+   "method": "same_name"
+  },
+  "178": {
+   "vanilla": "prone_mg42_fire",
+   "etl": "prone_mg42_fire",
+   "etl_index": 152,
+   "method": "same_name"
+  },
+  "179": {
+   "vanilla": "prone_mg42_reload",
+   "etl": "prone_mg42_reload",
+   "etl_index": 153,
+   "method": "same_name"
+  },
+  "180": {
+   "vanilla": "prone_mg42_idle",
+   "etl": "prone_mg42_idle",
+   "etl_index": 154,
+   "method": "same_name"
+  },
+  "181": {
+   "vanilla": "prone_panzor_switch",
+   "etl": "prone_panzer_raise",
+   "etl_index": 155,
+   "method": "semantic"
+  },
+  "182": {
+   "vanilla": "prone_panzor_idle",
+   "etl": "prone_panzer_idle",
+   "etl_index": 156,
+   "method": "semantic"
+  },
+  "183": {
+   "vanilla": "prone_grenade_switch",
+   "etl": "grenade_raise_proned",
+   "etl_index": 159,
+   "method": "semantic"
+  },
+  "184": {
+   "vanilla": "prone_grenade_fire",
+   "etl": "throw_proned",
+   "etl_index": 160,
+   "method": "semantic"
+  },
+  "185": {
+   "vanilla": "prone_grenade_idle",
+   "etl": "prone_grenade_idle",
+   "etl_index": 162,
+   "method": "same_name"
+  },
+  "186": {
+   "vanilla": "prone_poke_switch",
+   "etl": "prone_poke_switch",
+   "etl_index": 163,
+   "method": "same_name"
+  },
+  "187": {
+   "vanilla": "prone_poke_fire",
+   "etl": "prone_poke_fire",
+   "etl_index": 164,
+   "method": "same_name"
+  },
+  "188": {
+   "vanilla": "prone_poke_idle",
+   "etl": "prone_poke_idle",
+   "etl_index": 165,
+   "method": "same_name"
+  },
+  "189": {
+   "vanilla": "prone_knife_switch",
+   "etl": "prone_knife_switch",
+   "etl_index": 166,
+   "method": "same_name"
+  },
+  "190": {
+   "vanilla": "prone_knife_attack",
+   "etl": "prone_knife_attack",
+   "etl_index": 167,
+   "method": "same_name"
+  },
+  "191": {
+   "vanilla": "prone_knife_idle",
+   "etl": "prone_knife_idle",
+   "etl_index": 168,
+   "method": "same_name"
+  },
+  "192": {
+   "vanilla": "prone_die1",
+   "etl": "death_prone",
+   "etl_index": 5,
+   "method": "semantic"
+  },
+  "193": {
+   "vanilla": "prone_legs",
+   "etl": "prone_legs",
+   "etl_index": 170,
+   "method": "same_name"
+  },
+  "194": {
+   "vanilla": "e_mortar_stand",
+   "etl": "e_mortar_stand",
+   "etl_index": 175,
+   "method": "same_name"
+  },
+  "195": {
+   "vanilla": "e_mortar_raise",
+   "etl": "e_mortar_raise",
+   "etl_index": 176,
+   "method": "same_name"
+  },
+  "196": {
+   "vanilla": "e_mortar_run",
+   "etl": "e_mortar_run",
+   "etl_index": 177,
+   "method": "same_name"
+  },
+  "197": {
+   "vanilla": "firing_akimbo",
+   "etl": "firing_akimbo",
+   "etl_index": 178,
+   "method": "same_name"
+  },
+  "198": {
+   "vanilla": "firing_akimbo2",
+   "etl": "firing_akimbo2",
+   "etl_index": 179,
+   "method": "same_name"
+  },
+  "199": {
+   "vanilla": "raise_akimbo",
+   "etl": "raise_akimbo",
+   "etl_index": 180,
+   "method": "same_name"
+  },
+  "200": {
+   "vanilla": "stand_akimbo",
+   "etl": "stand_akimbo",
+   "etl_index": 181,
+   "method": "same_name"
+  },
+  "201": {
+   "vanilla": "reload_akimbo",
+   "etl": "reload_akimbo",
+   "etl_index": 182,
+   "method": "same_name"
+  },
+  "202": {
+   "vanilla": "e_prone_pistol_switch",
+   "etl": "e_prone_pistol_switch",
+   "etl_index": 183,
+   "method": "same_name"
+  },
+  "203": {
+   "vanilla": "e_prone_pistol_idle",
+   "etl": "prone_pistol_idle",
+   "etl_index": 141,
+   "method": "semantic"
+  },
+  "204": {
+   "vanilla": "e_prone_pistol_fire",
+   "etl": "prone_pistol_fire",
+   "etl_index": 138,
+   "method": "semantic"
+  },
+  "205": {
+   "vanilla": "e_prone_pistol_reload",
+   "etl": "prone_pistol_reload",
+   "etl_index": 139,
+   "method": "semantic"
+  },
+  "206": {
+   "vanilla": "e_prone_pistol_attach",
+   "etl": "e_prone_pistol_attach",
+   "etl_index": 184,
+   "method": "same_name"
+  },
+  "207": {
+   "vanilla": "e_prone_pistol_detach",
+   "etl": "e_prone_pistol_detach",
+   "etl_index": 185,
+   "method": "same_name"
+  },
+  "208": {
+   "vanilla": "e_prone_rifle_switch",
+   "etl": "prone_rifle_switch",
+   "etl_index": 142,
+   "method": "semantic"
+  },
+  "209": {
+   "vanilla": "e_prone_rifle_idle",
+   "etl": "prone_rifle_idle",
+   "etl_index": 145,
+   "method": "semantic"
+  },
+  "210": {
+   "vanilla": "e_prone_rifle_altidle",
+   "etl": "e_prone_rifle_altidle",
+   "etl_index": 186,
+   "method": "same_name"
+  },
+  "211": {
+   "vanilla": "e_prone_rifle_fire",
+   "etl": "e_prone_rifle_fire",
+   "etl_index": 187,
+   "method": "same_name"
+  },
+  "212": {
+   "vanilla": "e_prone_rifle_reload",
+   "etl": "prone_rifle_reload",
+   "etl_index": 144,
+   "method": "semantic"
+  },
+  "213": {
+   "vanilla": "e_prone_rifle_attach",
+   "etl": "e_prone_rifle_attach",
+   "etl_index": 189,
+   "method": "same_name"
+  },
+  "214": {
+   "vanilla": "e_prone_rifle_altfire",
+   "etl": "e_prone_rifle_altfire",
+   "etl_index": 188,
+   "method": "same_name"
+  },
+  "215": {
+   "vanilla": "e_prone_rifle_detach",
+   "etl": "e_prone_rifle_detach",
+   "etl_index": 190,
+   "method": "same_name"
+  },
+  "216": {
+   "vanilla": "e_prone_rifle_snipe",
+   "etl": "e_prone_rifle_snipe",
+   "etl_index": 191,
+   "method": "same_name"
+  },
+  "217": {
+   "vanilla": "e_prone_rifle_snipefire",
+   "etl": "e_prone_rifle_snipefire",
+   "etl_index": 192,
+   "method": "same_name"
+  },
+  "218": {
+   "vanilla": "e_prone_rifle_snipeidle",
+   "etl": "e_prone_rifle_snipeidle",
+   "etl_index": 193,
+   "method": "same_name"
+  },
+  "219": {
+   "vanilla": "e_prone_pistols_switch",
+   "etl": "e_prone_pistols_switch",
+   "etl_index": 196,
+   "method": "same_name"
+  },
+  "220": {
+   "vanilla": "e_prone_pistols_idle",
+   "etl": "e_prone_pistols_idle",
+   "etl_index": 197,
+   "method": "same_name"
+  },
+  "221": {
+   "vanilla": "e_prone_pistols_fire",
+   "etl": "e_prone_pistols_fire",
+   "etl_index": 198,
+   "method": "same_name"
+  },
+  "222": {
+   "vanilla": "e_prone_pistols_fire2",
+   "etl": "e_prone_pistols_fire2",
+   "etl_index": 199,
+   "method": "same_name"
+  },
+  "223": {
+   "vanilla": "e_prone_pistols_reload",
+   "etl": "e_prone_pistols_reload",
+   "etl_index": 200,
+   "method": "same_name"
+  },
+  "224": {
+   "vanilla": "e_prone_mortar_stand",
+   "etl": "e_prone_mortar_stand",
+   "etl_index": 201,
+   "method": "same_name"
+  },
+  "225": {
+   "vanilla": "e_prone_mortar_raise",
+   "etl": "e_prone_mortar_raise",
+   "etl_index": 202,
+   "method": "same_name"
+  },
+  "226": {
+   "vanilla": "e_prone_binocs_rase",
+   "etl": "e_prone_binocs_rase",
+   "etl_index": 203,
+   "method": "same_name"
+  },
+  "227": {
+   "vanilla": "e_prone_binocs_idle",
+   "etl": "e_prone_binocs_idle",
+   "etl_index": 204,
+   "method": "same_name"
+  },
+  "228": {
+   "vanilla": "e_prone_binocs_lie",
+   "etl": "e_prone_binocs_lie",
+   "etl_index": 205,
+   "method": "same_name"
+  },
+  "229": {
+   "vanilla": "e_no_juice",
+   "etl": "e_no_juice",
+   "etl_index": 206,
+   "method": "same_name"
+  },
+  "230": {
+   "vanilla": "e_swim_2h",
+   "etl": "e_swim_2h",
+   "etl_index": 207,
+   "method": "same_name"
+  },
+  "231": {
+   "vanilla": "e_swim_1h",
+   "etl": "e_swim_1h",
+   "etl_index": 208,
+   "method": "same_name"
+  }
+ }
+}
