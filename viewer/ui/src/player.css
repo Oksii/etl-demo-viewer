@@ -258,6 +258,13 @@
 	padding: 12px;
 }
 
+.etlp-players.etlp-look {
+	grid-template-columns: none;
+	grid-auto-columns: 168px;
+	grid-auto-flow: column;
+	width: auto;
+}
+
 .etlp :is(.etlp-players, .etlp-below) section {
 	min-width: 0;
 }
