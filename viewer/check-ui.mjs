@@ -1,6 +1,7 @@
 // What a site does with mountPlayer, in a page whose own styles are in the way, and on a phone held both ways.
 // check-ui.mjs [name=value ...], in Chrome alone. The variables are those of check.mjs.
 
+import { readFile } from 'node:fs/promises';
 import puppeteer, { KnownDevices } from 'puppeteer-core';
 
 const base = process.env.BASE ?? 'http://127.0.0.1:8080/v/';
@@ -35,6 +36,7 @@ async function open(options, device) {
 		const { mountPlayer } = await import(`${base}player.js`);
 		window.told = [];
 		window.cards = new Set();
+		window.lines = [];
 		window.player = mountPlayer(document.getElementById('here'), {
 			// known only when its turn comes
 			playlist: [{ label: 'First', load: async () => ({ recording: given.recording, map: given.map, rounds: [{ number: 1, startMs: 30_000, endMs: 600_000 }] }) }],
@@ -43,6 +45,7 @@ async function open(options, device) {
 			back: { href: '/back', label: 'Back there' },
 			onReady: (viewer) => { window.viewer = viewer; },
 			onChange: (now) => told.push(now),
+			onLog: (line) => lines.push(line),
 			renderPreview: (element, ms, wide) => {
 				cards.add(element);
 				element.textContent = `card ${Math.round(ms)} ${wide}`;
@@ -237,8 +240,54 @@ async function list() {
 	await page.close();
 }
 
+/** The visitor's own config and HUD, on and off. */
+async function look() {
+	const hud = (await readFile(new URL('ui/src/broadcast-hud.dat', import.meta.url), 'utf8')).replaceAll('Shoutcaster_copy', 'Mine');
+	const { page, shot } = await open({ start: { time: 100_000 }, settings: 'set sensitivity "7"', own: { config: 'set cg_fov "75"\nset cg_bobbing "0.5"', hud, huds: ['Mine'], pickedHud: 'Mine' } });
+	const cvars = async () => {
+		const names = ['cg_fov', 'cg_bobbing', 'cg_shoutcasterHud', 'sensitivity'];
+		await page.evaluate((names) => { lines.length = 0; names.forEach((name) => viewer.debug.command(name)); }, names);
+		await wait(400);
+		const said = (await page.evaluate(() => lines.join('\n'))).replace(/\^./g, '');
+		return names.map((name) => said.match(new RegExp(`"${name}" is: ?"([^"]*)"`))?.[1]).join();
+	};
+	const choose = async (label) => {
+		await page.mouse.move(800, 300);
+		await page.mouse.move(810, 310);
+		await wait(200);
+		await page.click('.etlp [aria-label="Config and HUD"]');
+		await wait(300);
+		await shot(`look-${label}`);
+		await page.evaluate((label) => [...document.querySelectorAll('.etlp-look button')].find((e) => e.textContent === label).click(), label);
+		await wait(200);
+		await page.waitForFunction(() => viewer.state().active, { timeout: 15000 });
+		await wait(700);
+	};
+	const own = await cvars();
+	check('begins with their own config and HUD', own === '75,0.5,Mine,7', own);
+	await page.evaluate(() => viewer.pause());
+	const before = await page.evaluate(() => viewer.state());
+	await choose('Default config');
+	const usual = await cvars();
+	check('goes without the config', usual === '94,0,Mine,7', usual);
+	const after = await page.evaluate(() => viewer.state());
+	check('stays at the moment, on the player and paused', Math.abs(after.time - before.time) < 500 && after.wanted === before.wanted && after.paused, [before.time, after.time]);
+	await choose('Default HUD');
+	const none = await cvars();
+	check('goes without the HUD', none === '94,0,Shoutcaster_copy,7', none);
+	await choose('My config');
+	const again = await cvars();
+	check('takes the config back', again === '75,0.5,Shoutcaster_copy,7', again);
+	await choose('Mine');
+	const both = await cvars();
+	check('takes the HUD back', both === '75,0.5,Mine,7', both);
+	const kept = await page.evaluate(() => [localStorage.getItem('demo-viewer-own-config'), localStorage.getItem('demo-viewer-own-hud'), localStorage.getItem('etl-viewer-console') ?? '']);
+	check('keeps the choice, and none of it as typed in the console', kept[0] === 'on' && kept[1] === 'Mine' && !/cg_fov|cg_bobbing|cg_shoutcasterHud/.test(kept[2]), kept);
+	await page.close();
+}
+
 const runs = [desk(), phone('upright', KnownDevices['iPhone 13']), phone('sideways', KnownDevices['iPhone 13 landscape'])];
-const ran = [...await Promise.allSettled(runs), ...await Promise.allSettled([list()])];
+const ran = [...await Promise.allSettled(runs), ...await Promise.allSettled([list()]), ...await Promise.allSettled([look()])];
 for (const { status, reason } of ran) {
 	if (status === 'rejected') {
 		check('ran to the end', false, String(reason.stack));

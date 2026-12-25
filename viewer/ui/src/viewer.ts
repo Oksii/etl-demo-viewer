@@ -29,6 +29,9 @@ export type ViewerPlayer = {
 /** One recording for the viewer. */
 export type ViewerRecording = Pick<ViewerOptions, 'recording' | 'map'> & { teams?: ViewerOptions['teams'] };
 
+/** Texts of a config and of a hud file. */
+export type Look = { config: string; hud: string };
+
 export type Viewer = {
 	/** Downloads another recording; what it gives plays it in place of this one. */
 	prepare: (
@@ -44,6 +47,7 @@ export type Viewer = {
 	setMaxFps: (fps: number) => void;
 	setVolume: (volume: number) => void;
 	setHud: (name: string) => void;
+	setLook: (look: Look) => void;
 	follow: (slot: number) => void;
 	followNext: (step: number) => void;
 	followNearest: () => void;

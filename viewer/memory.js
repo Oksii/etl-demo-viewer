@@ -50,7 +50,7 @@ export function createMemory(ours) {
 		}
 	};
 	return {
-		config: () => Object.values(kept.changes).join('\n'),
+		config: () => Object.entries(kept.changes).filter(([name]) => !skipped.has(name)).map(([, line]) => line).join('\n'),
 		restore(FS) {
 			if (kept.history) {
 				FS.writeFile(HISTORY, kept.history);
@@ -61,11 +61,13 @@ export function createMemory(ours) {
 			before = settings(read(FS, CONFIG));
 			timer = setInterval(() => save(FS), 1000);
 		},
-		close(FS) {
+		/** Until the next watch: what is set meanwhile isn't the viewer's either. */
+		pause(FS) {
 			clearInterval(timer);
 			if (before) {
 				save(FS);
 			}
+			before = null;
 		},
 	};
 }

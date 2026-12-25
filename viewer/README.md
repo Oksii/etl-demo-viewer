@@ -45,6 +45,7 @@ its own folder. It asks the page for nothing and calls no API: what it shows is 
 | | With neither `config` nor `hud`, a recording is shown as gibhub.gg's broadcasts are, by `ui/src/broadcast.cfg` and `broadcast-hud.dat`. Pass `config: ''` for the game's own look. A player's own demo has the game's |
 | `settings` | more lines of config, for the visitor's mouse for example. They leave the look as it is |
 | `huds`, `pickedHud` | for a player's own demo: the names of the HUDs in `hud` to choose from, and the one to begin with |
+| `own` | `{ config, hud, huds, pickedHud }`, for recordings: the visitor's own config and HUD file, the names of its HUDs and the one to begin with. They go over the look above, and the visitor can turn each off in the bar |
 | `back` | `{ href, label }`, the link in the corner |
 | `renderPreview(element, ms, wide)` | fills the card over the timeline for that moment. The element is the same every time. `wide` is for a phone, which has little height |
 | `onChange({ item, time, slot })` | every five seconds, and with every other player and map. The slot is `null` in the free camera |
@@ -73,7 +74,7 @@ The colours are CSS variables, set on the element or anything around it: `--etlp
 `--etlp-team-second` and `--etlp-objective`. The font is the page's. Every class of the player's
 starts with `etlp`.
 
-The volume, the picture rate, the HUD and the accepted licence are kept in localStorage, under
+The volume, the picture rate, the HUD, whether to use one's own config and HUD, and the accepted licence are kept in localStorage, under
 `demo-viewer-`. The licences of what is bundled in `player.js` are in `player-licences.txt`.
 
 ## The viewer alone
@@ -118,6 +119,7 @@ It rejects with a `ViewerError`, whose `reason` is `license`, `webgl`, `recordin
 | `setMaxFps(fps)` | at most so many pictures a second, 0 for as many as the screen shows |
 | `setVolume(volume)` | 0 to 1 |
 | `setHud(name)` | for a player's demo: one of the `hud` file's, or `0` for the game's. The page's to keep |
+| `setLook({ config, hud })` | another config and HUD file in place of those it began with. The map loads again, as for a jump |
 | `follow(slot)` | |
 | `freeCamera()` | from where the view is. Call it from a click or key: it takes the mouse, until Esc |
 | `toggleCamera()` | the free camera, and back to the player followed before |

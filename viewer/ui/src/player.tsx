@@ -12,8 +12,9 @@ import { Timeline } from './timeline.tsx';
 import { UpNext } from './up-next.tsx';
 import { useLayout } from './use-layout.ts';
 import { beginning, labelOf, loadEntry, usePlaylist } from './use-playlist.ts';
+import { LookButton, useLook } from './look.tsx';
 import { useViewer } from './use-viewer.ts';
-import { STYLES_URL } from './viewer.ts';
+import { type Look, STYLES_URL } from './viewer.ts';
 
 /** How often the page hears where playback is. */
 const TELL_EVERY_MS = 5_000;
@@ -83,15 +84,19 @@ function Playing({
 	});
 	// A player's own demo shows nobody else.
 	const several = !isPlayersDemo(first.item.recording);
-	const { config = '', hud: hudFile = '' } =
+	const { config = '', hud: hudFile = '' }: PlayerOptions | Look =
 		several && options.config === undefined && options.hud === undefined
 			? { config: broadcastConfig, hud: broadcastHud }
 			: options;
+	const own = several ? options.own : undefined;
+	const { look, ...looks } = useLook({ config, hud: hudFile }, own);
+	const settled = (lines: string) =>
+		[lines, options.settings, huds.length > 0 && `set cg_altHud "${hud}"`].filter(Boolean).join('\n');
 	const viewer = useViewer({
 		recording: first.item.recording,
 		map: first.item.map,
-		config: [config, options.settings, huds.length > 0 && `set cg_altHud "${hud}"`].filter(Boolean).join('\n'),
-		hud: hudFile,
+		config: settled(look.config),
+		hud: look.hud,
 		binds: options.binds ?? [],
 		teams: first.item.teams ?? [],
 		paksUrl: options.paksUrl,
@@ -139,6 +144,17 @@ function Playing({
 							value={String(index)}
 							onChange={(value) => go(Number(value))}
 							options={playlist.map((entry, i) => ({ value: String(i), label: labelOf(entry, i) }))}
+						/>
+					) : null}
+					{own?.config !== undefined || looks.huds.length > 0 ? (
+						<LookButton
+							hasConfig={own?.config !== undefined}
+							huds={looks.huds}
+							choice={looks.choice}
+							onChoose={(choice) => {
+								const next = looks.choose(choice);
+								viewer.setLook({ ...next, config: settled(next.config) });
+							}}
 						/>
 					) : null}
 					{huds.length > 0 ? (

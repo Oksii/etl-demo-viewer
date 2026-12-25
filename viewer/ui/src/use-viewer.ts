@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
 	createViewer,
+	type Look,
 	type Viewer,
 	type ViewerErrorReason,
 	type ViewerOptions,
@@ -253,6 +254,11 @@ export function useViewer(source: ViewerSource) {
 		toggleWallhack: () => viewer.current?.toggleWallhack(),
 		setSpeed: (speed: number) => viewer.current?.setSpeed(speed),
 		setHud: (name: string) => viewer.current?.setHud(name),
+		/** The map loads again for it, as for a jump. */
+		setLook: (look: Look) => {
+			setStage({ name: 'jump', toMs: clock.now() });
+			viewer.current?.setLook(look);
+		},
 		/** Whether the line for commands is open. */
 		prompting,
 		setPrompting,

@@ -55,6 +55,14 @@ export type PlayerOptions = {
 	huds?: string[];
 	/** Which of them to begin with, if the visitor chose none before. */
 	pickedHud?: string;
+	/** For recordings: the visitor's own config and HUD, over the look above. They can turn each off in the bar. */
+	own?: {
+		config?: string;
+		/** Text of a hud_v<version>.dat, the names of the HUDs in it, and the one to begin with. */
+		hud?: string;
+		huds?: string[];
+		pickedHud?: string;
+	};
 	/** The visitor's own keys, and what they are bound to. */
 	binds?: Bind[];
 	/** The link in the corner. */

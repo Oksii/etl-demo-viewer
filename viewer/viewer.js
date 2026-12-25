@@ -33,6 +33,10 @@ const PHONE_CONFIG = 'set r_picmip 1\nset r_ext_texture_filter_anisotropic 2\n';
 /** As many pixels as 1080p has: a phone's screen has more than it can draw or anyone sees. */
 const PHONE_PIXELS = 1920 * 1080;
 const NAME = /^[\w.+-]+$/;
+const HUDS = '/home/legacy/profiles/viewer/huds';
+
+/** The cvars a config sets. */
+const cvarsIn = (config) => new Set([...config.matchAll(/^\s*set[asu]?\s+(\w+)/gim)].map(([, name]) => name.toLowerCase()));
 
 export class ViewerError extends Error {
 	/** @param {'license'|'webgl'|'recording'|'format'|'mod'|'map'|'files'|'engine'} reason */
@@ -261,10 +265,13 @@ export async function createViewer({
 	}
 	pak0.mount(FS, '/etl/etmain', 'pak0.pk3');
 	write('/home/legacy/profiles/defaultprofile.dat', 'viewer');
-	if (hud) {
-		const [, version] = hud.match(/"version"\s*:\s*(\d+)/) ?? [];
-		write(`/home/legacy/profiles/viewer/huds/hud_v${version}.dat`, hud);
-	}
+	const writeHud = (text) => {
+		if (text) {
+			const [, version] = text.match(/"version"\s*:\s*(\d+)/) ?? [];
+			write(`${HUDS}/hud_v${version}.dat`, text);
+		}
+	};
+	writeHud(hud);
 
 	const [width, height] = pixels(canvas, phone);
 	const settings = {
@@ -296,8 +303,9 @@ export async function createViewer({
 	};
 
 	// run before the renderer starts, which is when some of its settings count
-	const memory = createMemory([...Object.keys(settings), ...TEAM_CVARS, 'cg_altHud']);
-	write('/etl/legacy/etjs_defaults.cfg', `${config}\n${memory.config()}\n${phone ? PHONE_CONFIG : ''}`);
+	const memory = createMemory([...Object.keys(settings), ...TEAM_CVARS, 'cg_altHud', 'cg_shoutcasterHud']);
+	const writeConfig = (text) => write('/etl/legacy/etjs_defaults.cfg', `${text}\n${memory.config()}\n${phone ? PHONE_CONFIG : ''}`);
+	writeConfig(config);
 	memory.restore(FS);
 
 	let closed = false;
@@ -396,6 +404,10 @@ export async function createViewer({
 		painted().then(() => {
 			if (!closed && target === ms) { // the last of several
 				target = null;
+				if (newLook) {
+					applyLook(newLook);
+					newLook = null;
+				}
 				Module._Viewer_Seek(Math.round(ms));
 			}
 		});
@@ -469,6 +481,31 @@ export async function createViewer({
 		Module._free(name);
 	};
 
+	let ofLook = cvarsIn(config);
+	let newLook = null; // for the next jump
+	/** Another config and HUD file. The renderer and the HUD read theirs as a map loads, which a jump does. */
+	const setLook = (look) => {
+		const { active, time } = state();
+		newLook = look;
+		seek(active ? time : (target ?? 0));
+	};
+	/** Right before the jump: the game would look for the new HUD among the old ones. */
+	const applyLook = (look) => {
+		memory.pause(FS);
+		watching = false;
+		// the game's own copies in another version too
+		for (const name of FS.analyzePath(HUDS).exists ? FS.readdir(HUDS) : []) {
+			if (name.endsWith('.dat')) {
+				FS.unlink(`${HUDS}/${name}`);
+			}
+		}
+		writeHud(look.hud);
+		writeConfig(look.config);
+		ofLook.forEach((name) => command(`reset ${name}`));
+		ofLook = cvarsIn(look.config);
+		command('exec etjs_defaults.cfg');
+	};
+
 	let timer = 0;
 	const resize = () => {
 		clearTimeout(timer);
@@ -523,6 +560,8 @@ export async function createViewer({
 		setVolume: sound.setVolume,
 		/** One of the hud file's by its name, or one of the game's by its number. Not the shoutcaster's. */
 		setHud: (name) => command(`cg_altHud "${name.replaceAll('"', '')}"`),
+		/** { config, hud }, in place of those it began with. The map loads again, as for a jump. */
+		setLook,
 		follow,
 		/** Fly from where the view is. Call it from a click or key: it takes the mouse until Esc. */
 		freeCamera,
@@ -547,7 +586,7 @@ export async function createViewer({
 		close() {
 			closed = true;
 			clearInterval(naming);
-			memory.close(FS);
+			memory.pause(FS);
 			observer.disconnect();
 			input.close();
 			camera.close();
