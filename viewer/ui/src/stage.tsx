@@ -33,7 +33,7 @@ export function StageCover({
 		case 'playing':
 			return null;
 		case 'jump':
-			return <p className="etlp-jump">Going to {formatMmss(stage.toMs)}</p>;
+			return <p className="etlp-jump">Skipping to {formatMmss(stage.toMs)}</p>;
 		case 'failed':
 			return (
 				<Cover image={image}>
