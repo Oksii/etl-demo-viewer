@@ -511,6 +511,47 @@ static int ETPro_ShooterWeapon(int shooter)
 	return ent->r.eventTime == ETPRO_MARK ? ent->s.weapon : ETPro_Weapon(ent->s.weapon);
 }
 
+// ETPro's hit sounds
+#define ETPRO_HIT_HEADSHOT 130
+#define ETPRO_HIT_BODYSHOT 131
+#define ETPRO_HIT_TEAMSHOT 132
+
+/**
+ * @brief ETPro moves a bullet's impact out of the standard fields (they're 0),
+ * as it does the obituary's: the shooter is in eFlags and, if it hit a player,
+ * the victim in apos.trTime and the hit sound in apos.trDuration (none on a
+ * corpse, for example). Puts the first two back, for the caller to read.
+ * @return the hit sound, HIT_NONE for a wall or if the standard fields are used
+ */
+static int ETPro_BulletFields(entityState_t *s, qboolean flesh)
+{
+	int hit = HIT_NONE;
+
+	if (s->otherEntityNum || s->eventParm || s->eFlags < 0 || s->eFlags >= MAX_CLIENTS)
+	{
+		return HIT_NONE;
+	}
+	if (flesh)
+	{
+		if (s->apos.trTime < 0 || s->apos.trTime >= MAX_CLIENTS)
+		{
+			return HIT_NONE;
+		}
+		s->eventParm = s->apos.trTime;
+		switch (s->apos.trDuration)
+		{
+		case ETPRO_HIT_HEADSHOT: hit = HIT_HEADSHOT; break;
+		case ETPRO_HIT_BODYSHOT: hit = HIT_BODYSHOT; break;
+		case ETPRO_HIT_TEAMSHOT: hit = HIT_TEAMSHOT; break;
+		default: break;
+		}
+	}
+	s->otherEntityNum = s->eFlags;
+	s->eFlags         = 0;
+	Com_Memset(&s->apos, 0, sizeof(s->apos));
+	return hit;
+}
+
 /**
  * @brief Temp event entity (vanilla eType >= ET_EVENTS).
  */
@@ -539,9 +580,9 @@ static void ETPro_TempEntity(entityState_t *s)
 	// otherEntityNum = shooter, otherEntityNum2 = target (a client = flesh hit)
 	case ETPRO_VAN_EV_BULLET_HIT_FLESH:
 	case ETPRO_VAN_EV_BULLET_HIT_WALL:
+		s->modelindex      = ETPro_BulletFields(s, v == ETPRO_VAN_EV_BULLET_HIT_FLESH);
 		s->otherEntityNum2 = v == ETPRO_VAN_EV_BULLET_HIT_FLESH ? s->eventParm : ENTITYNUM_WORLD;
 		s->weapon          = ETPro_ShooterWeapon(s->otherEntityNum);
-		s->modelindex      = 0;
 		s->eventParm       = 0;
 		s->eType           = ET_EVENTS + EV_BULLET;
 		return;
