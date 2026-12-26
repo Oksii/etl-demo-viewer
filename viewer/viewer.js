@@ -7,6 +7,7 @@
 // and the keyboard: the engine only gets commands, and movement in the free camera.
 
 import createETL from './engine/etl.js';
+import { createFeed } from './feed.js';
 import { createMemory } from './memory.js';
 import { openPak } from './pak.js';
 import { createSound } from './sound.js';
@@ -119,6 +120,7 @@ const isPlayersDemo = (recording) => /\.dm_84$/i.test(typeof recording === 'stri
 export async function createViewer({
 	canvas,
 	recording,
+	live = false,
 	map = '',
 	licenseAccepted = false,
 	config = '',
@@ -144,16 +146,28 @@ export async function createViewer({
 	}
 
 	const ofPlayer = isPlayersDemo(recording);
+	const feeds = new Set(); // of recordings still being written
+	const stopFeeds = () => {
+		feeds.forEach((feed) => feed.close());
+		feeds.clear();
+	};
 
 	const own = (download, file) => download(new URL(file, import.meta.url).href, 'engine');
 	const list = async (name) => (await fetch(new URL(`${name}.json`, import.meta.url)).catch(() => null))?.json().catch(() => null);
 	/** The blocks of pak0 a map needs. */
 	const blocks = async ({ map }) => (await list(`maps/${map}`)) ?? (await list('maps/common')) ?? [];
 	/** Begins to download a recording, its map's paks and a better radar picture. */
-	const gather = ({ recording, map = '' }, { download, pak }, onMap) => {
+	const gather = ({ recording, live = false, map = '' }, { download, pak }, onMap) => {
 		const start = Promise.withResolvers();
 		start.promise.catch(() => {});
 		const bytes = (async () => {
+			if (live) {
+				const feed = createFeed(recording, await download(recording, 'recording'));
+				feeds.add(feed);
+				await feed.begun;
+				start.resolve(feed.peek());
+				return feed;
+			}
 			if (typeof recording === 'string') {
 				return download(recording, 'recording', start.resolve);
 			}
@@ -227,23 +241,24 @@ export async function createViewer({
 		locateFile: (file) => new URL(`engine/${file}`, import.meta.url).href,
 	});
 	const downloads = createDownloads(onLoading);
-	const { about, paks, demo } = gather({ recording, map }, downloads, onMap);
+	const { about, paks, demo } = gather({ recording, live, map }, downloads, onMap);
 	const demoPath = (name) => (ofPlayer ? `legacy/demos/${name}.dm_84` : `legacy/tvdemos/${name}.tv_84`);
-	let Module, pak0, mapFiles, files;
+	let Module, pak0, mapFiles, first, files;
 	try {
-		[Module, pak0, mapFiles, ...files] = await Promise.all([
+		[Module, pak0, mapFiles, first, ...files] = await Promise.all([
 			engine,
 			about.then(blocks).then((list) => openPak(`${paksUrl}pak0.pk3`, PAK0_SIZE, list, downloads.onBytes, downloads.onSize)).catch((e) => {
 				throw e instanceof ViewerError ? e : new ViewerError('files', e.message);
 			}),
 			paks,
+			demo,
 			downloads.pak(`${paksUrl}pak1.pk3`, 'files', true).then((bytes) => ['etmain/pak1.pk3', bytes]),
 			downloads.pak(`${paksUrl}pak2.pk3`, 'files', true).then((bytes) => ['etmain/pak2.pk3', bytes]),
-			demo.then((bytes) => [demoPath('recording0'), bytes]),
 			...['cgame.mp.wasm32.so', 'ui.mp.wasm32.so', 'tvgame.mp.wasm32.so', 'etjs_legacy_assets.pk3'].map(async (name) => [`legacy/${name}`, await own(downloads.download, `engine/legacy/${name}`)]),
 		]);
 	} catch (error) {
 		downloads.stop();
+		stopFeeds();
 		sound.close();
 		throw error;
 	}
@@ -260,9 +275,28 @@ export async function createViewer({
 		}, '');
 		FS.writeFile(path, data, { canOwn: true });
 	};
+	let playing = 0; // which recording, counted from the first
+	/** Puts a recording where the engine reads it, and adds to it what is still to come. */
+	const place = (recording) => {
+		const path = `/etl/${demoPath(`recording${playing}`)}`;
+		if (recording instanceof Uint8Array) {
+			write(path, recording);
+			Module._Viewer_Grown(0);
+			return;
+		}
+		const { bytes, live } = recording.take((more, live) => {
+			const file = FS.open(path, 'a');
+			FS.write(file, more, 0, more.length);
+			FS.close(file);
+			Module._Viewer_Grown(live ? 1 : 0);
+		});
+		write(path, bytes);
+		Module._Viewer_Grown(live ? 1 : 0);
+	};
 	for (const [path, bytes] of [...files, ...mapFiles]) {
 		write(`/etl/${path}`, bytes);
 	}
+	place(first);
 	pak0.mount(FS, '/etl/etmain', 'pak0.pk3');
 	write('/home/legacy/profiles/defaultprofile.dat', 'viewer');
 	const writeHud = (text) => {
@@ -313,6 +347,7 @@ export async function createViewer({
 	Module.etjsOnLeave = (reason) => {
 		if (!closed) {
 			closed = true;
+			stopFeeds();
 			Module._Sys_EmscriptenPause(1);
 			sound.close();
 			setTimeout(() => onError(new ViewerError(/CM_LoadMap: Couldn't load/.test(reason) ? 'map' : 'engine', reason.replace(/\^./g, '').trim() || 'Playback stopped.')), 0);
@@ -336,6 +371,7 @@ export async function createViewer({
 		return { ...now, ...keys?.state(), active: Boolean(now.active) && target === null };
 	};
 	let jumping = false; // silent: the game's last moment of sound would play over and over
+	let waiting = false; // for more of a recording that is still being written
 	let watching = false;
 	const onFrame = () => {
 		if (!closed) {
@@ -347,7 +383,11 @@ export async function createViewer({
 			}
 			if (jumping && state().active) {
 				jumping = false;
-				sound.setQuiet(state().paused);
+				sound.setQuiet(state().paused || waiting);
+			}
+			if (Boolean(state().waiting) !== waiting) {
+				waiting = !waiting;
+				sound.setQuiet(waiting || jumping || state().paused);
 			}
 			requestAnimationFrame(onFrame);
 		}
@@ -395,7 +435,7 @@ export async function createViewer({
 	};
 	const setPaused = (on) => {
 		Module._Viewer_Pause(on ? 1 : 0);
-		sound.setQuiet(on || jumping);
+		sound.setQuiet(on || jumping || waiting);
 	};
 	const seek = (ms) => {
 		target = ms;
@@ -459,18 +499,19 @@ export async function createViewer({
 	let nameTeams = createTeams(teams, command);
 	const naming = setInterval(() => state().active && nameTeams(players()), 500);
 
-	let playing = 0; // which recording, counted from the first
 	let ofMap = mapFiles.map(([path]) => path);
 	/** Puts another recording in this one's place. The files go first: the engine reads the old ones until it restarts. */
-	const change = (bytes, paks, teams) => {
+	const change = (recording, paks, teams) => {
+		feeds.forEach((feed) => feed !== recording && feed.close());
 		for (const path of [demoPath(`recording${playing}`), ...ofMap]) {
 			FS.unlink(`/etl/${path}`);
 		}
 		playing++;
 		ofMap = paks.map(([path]) => path);
-		for (const [path, data] of [[demoPath(`recording${playing}`), bytes], ...paks]) {
+		for (const [path, data] of paks) {
 			write(`/etl/${path}`, data);
 		}
+		place(recording);
 		TEAM_CVARS.forEach((name) => command(`set ${name} ""`));
 		nameTeams = createTeams(teams, command);
 		target = null;
@@ -515,7 +556,7 @@ export async function createViewer({
 	observer.observe(canvas);
 
 	return {
-		/** { active, time, length, slot, wanted, paused, ended, speed, console, scores, wallhack }, times in ms from the start. */
+		/** { active, time, length, slot, wanted, paused, ended, live, waiting, speed, console, scores, wallhack }, times in ms from the start. */
 		state,
 		/** [{ slot, team, name }], names with their colour codes; team is 'axis', 'allies' or 'spectator'. */
 		players,
@@ -526,15 +567,15 @@ export async function createViewer({
 		 * Downloads another ETLTV recording while this one plays on. What it gives
 		 * plays it, in place of this one: keep it, and call it once.
 		 */
-		async prepare({ recording: next, map: nextMap, teams: nextTeams = [] }, onProgress = () => {}) {
+		async prepare({ recording: next, live: nextLive, map: nextMap, teams: nextTeams = [] }, onProgress = () => {}) {
 			if (ofPlayer || isPlayersDemo(next)) {
 				throw new ViewerError('format', "A player's demo is played alone.");
 			}
 			const more = createDownloads(onProgress);
 			let found = '';
-			const { about, paks, demo } = gather({ recording: next, map: nextMap }, more, (name) => { found = name; });
+			const { about, paks, demo } = gather({ recording: next, live: nextLive, map: nextMap }, more, (name) => { found = name; });
 			try {
-				const [bytes, files] = await Promise.all([
+				const [recording, files] = await Promise.all([
 					demo,
 					paks,
 					about.then(blocks).then((list) => pak0.add(list, more.onBytes, more.onSize)).catch((e) => {
@@ -546,11 +587,12 @@ export async function createViewer({
 					onLoading('map', ...more.stop());
 					await painted();
 					if (!closed) {
-						change(bytes, files, nextTeams);
+						change(recording, files, nextTeams);
 					}
 				};
 			} catch (error) {
 				more.stop();
+				demo.then((recording) => recording.close?.(), () => {}); // a feed goes on by itself
 				throw error;
 			}
 		},
@@ -585,6 +627,7 @@ export async function createViewer({
 		debug: { command, alive: (slot) => Boolean(Module._Viewer_Alive(slot)), stats: () => JSON.parse(Module.UTF8ToString(Module._Sys_EmscriptenStats())), pak0 },
 		close() {
 			closed = true;
+			stopFeeds();
 			clearInterval(naming);
 			memory.pause(FS);
 			observer.disconnect();

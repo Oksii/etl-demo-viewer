@@ -4,6 +4,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Controls } from './controls.tsx';
 import { Fly } from './fly.tsx';
 import { Gestures } from './gestures.tsx';
+import type { Live } from './live-button.tsx';
 import { PopupsContext } from './popups.ts';
 import { Prompt } from './prompt.tsx';
 import { License, StageCover } from './stage.tsx';
@@ -22,6 +23,8 @@ export function Shell({
 	image,
 	recordingBytes,
 	back,
+	live,
+	onPictureInPicture,
 	players,
 	playerList,
 	choices,
@@ -33,6 +36,9 @@ export function Shell({
 	image?: string;
 	recordingBytes: number;
 	back?: { href: string; label: string };
+	/** While the match is live. */
+	live?: Live;
+	onPictureInPicture?: () => void;
 	/** Who to follow, for the bar. */
 	players?: ReactNode;
 	/** The same as a list, for below the picture. */
@@ -82,6 +88,9 @@ export function Shell({
 					{touch && viewer.shown ? (
 						<Gestures viewer={viewer} onTap={() => setAwake(!awake)} onStep={step} />
 					) : null}
+					{viewer.shown && playback.waiting ? (
+						<p className="etlp-jump">Waiting for more of the recording</p>
+					) : null}
 					{viewer.shown ? card : null}
 				</div>
 				{viewer.shown ? null : over}
@@ -104,6 +113,7 @@ export function Shell({
 							<TouchControls
 								viewer={viewer}
 								upright={upright}
+								live={live}
 								players={upright ? undefined : players}
 								choices={choices}
 								onFullscreen={document.fullscreenEnabled ? toggleFullScreen : undefined}
@@ -113,6 +123,8 @@ export function Shell({
 						) : (
 							<Controls
 								viewer={viewer}
+								live={live}
+								onPictureInPicture={onPictureInPicture}
 								players={players}
 								choices={choices}
 								onFullscreen={toggleFullScreen}

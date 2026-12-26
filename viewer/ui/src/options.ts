@@ -17,6 +17,8 @@ export type TimelineEvent = {
 export type Item = {
 	/** Its URL, or a file from the visitor's disk. */
 	recording: string | File;
+	/** It is still being written: it plays from its latest moment, and on as it grows. */
+	live?: boolean;
 	/** The map's name, the recording's own if not given. */
 	map?: string;
 	/** What to call it in the list of maps, its map's name if not given. */
@@ -43,6 +45,8 @@ export type ItemChanges = Pick<Item, 'rounds' | 'events' | 'playerNames'>;
 export type PlayerOptions = {
 	/** The maps in order. */
 	playlist: Entry[];
+	/** The match goes on, and more maps will come: see `setPlaylist`. */
+	more?: boolean;
 	/** Where to begin. Without a time, a little before the first round. */
 	start?: { item?: number; time?: number; slot?: number };
 	/** Text of a config, run before the renderer starts. With neither this nor a HUD, a recording gets gibhub's broadcast look. */
@@ -67,6 +71,8 @@ export type PlayerOptions = {
 	binds?: Bind[];
 	/** The link in the corner. */
 	back?: { href: string; label: string };
+	/** Shows a button for picture in picture beside full screen's. The page moves the player. */
+	onPictureInPicture?: () => void;
 	/**
 	 * Fills the card over the timeline for a moment, given in ms. The element is
 	 * the same every time. `wide` is for a phone: there is no height for much.

@@ -332,7 +332,7 @@ try {
 		check(`jump to ${to}`, landed && landed.ms < 3000 && back, landed ? `${landed.ms} ms, off by ${landed.time - target}, player back after ${back?.ms}` : 'never');
 	}
 	const seen = await Promise.race([watch, wait(1000)]);
-	check('a jump shows it too, and it goes', seen?.at(-1) === 'gone' && /Going to/.test(seen[0]), seen);
+	check('a jump shows it too, and it goes', seen?.at(-1) === 'gone' && /Skipping to/.test(seen[0]), seen);
 	await page.evaluate(() => viewer.pause());
 	await page.evaluate((ms) => viewer.seek(ms), length / 2);
 	await wait(100);

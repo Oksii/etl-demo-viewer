@@ -520,6 +520,18 @@
 	white-space: nowrap;
 }
 
+.etlp .etlp-live::before {
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: var(--text-faint);
+	content: '';
+}
+
+.etlp .etlp-live[aria-pressed='true']::before {
+	background: var(--accent);
+}
+
 .etlp-volume {
 	display: flex;
 	align-items: center;

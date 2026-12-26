@@ -40,7 +40,8 @@ its own folder. It asks the page for nothing and calls no API: what it shows is 
 | Option | |
 | --- | --- |
 | `playlist` | the match's recordings in order, one for each map. With several there is a list of them in the bar, and at the end of one the next starts after ten seconds, unless the visitor cancels. One may be `{ label, load }`, `load` giving a promise of the recording: it is called when its turn comes, for a URL that would run out |
-| `start` | `{ item, time, slot }`: where to begin, `item` counted from 0, `time` in ms from the start of the recording. Without one, a little before the first round |
+| `more` | `true` while the match goes on and more maps will come. At the end of the last one the player waits for the next. See Live matches |
+| `start` | `{ item, time, slot }`: where to begin, `item` counted from 0, `time` in ms from the start of the recording. Without one, a little before the first round, or at the latest moment of a recording that is `live` |
 | `config`, `hud`, `binds`, `paksUrl`, `mapsUrl`, `onLog` | as for the viewer below |
 | | With neither `config` nor `hud`, a recording is shown as gibhub.gg's broadcasts are, by `ui/src/broadcast.cfg` and `broadcast-hud.dat`. Pass `config: ''` for the game's own look. A player's own demo has the game's |
 | `settings` | more lines of config, for the visitor's mouse for example. They leave the look as it is |
@@ -50,10 +51,11 @@ its own folder. It asks the page for nothing and calls no API: what it shows is 
 | `renderPreview(element, ms, wide)` | fills the card over the timeline for that moment. The element is the same every time. `wide` is for a phone, which has little height |
 | `onChange({ item, time, slot })` | every five seconds, and with every other player and map. The slot is `null` in the free camera |
 | `onReady(viewer)` | the viewer itself, once it plays |
+| `onPictureInPicture()` | with it there is a button for that beside full screen's, not on phones. The page moves the player |
 
 | Recording | |
 | --- | --- |
-| `recording`, `map`, `teams` | as for the viewer below |
+| `recording`, `live`, `map`, `teams` | as for the viewer below |
 | `label` | what the list of maps calls it, `map` if not given |
 | `image` | a picture for behind the loading screen |
 | `bytes` | its size, for the loading screen to tell the game's own files from it |
@@ -64,7 +66,8 @@ its own folder. It asks the page for nothing and calls no API: what it shows is 
 All times are ms from the start of the recording.
 
 `player.update(item, { rounds, events, playerNames })` gives what was not known at first, or has
-changed. `player.unmount()` takes the player away. The engine starts once in a page: load the page
+changed. `player.setPlaylist(playlist, more)` gives the match's maps as they are now, those there were in
+the same places; what plays goes on. `player.unmount()` takes the player away. The engine starts once in a page: load the page
 again for another playlist. The next recording is downloaded in the last two minutes of the one
 before. A player's own demo is played alone, not in a list.
 
@@ -76,6 +79,37 @@ starts with `etlp`.
 
 The volume, the picture rate, the HUD, whether to use one's own config and HUD, and the accepted licence are kept in localStorage, under
 `demo-viewer-`. The licences of what is bundled in `player.js` are in `player-licences.txt`.
+
+## Live matches
+
+A recording that is still being written plays too, with `live: true`: from its latest moment, five seconds
+behind the end of the file, and on as it grows. A Live button leads back there.
+
+The player asks for what is new every two seconds, with a range request (`Range: bytes=<what it has>-`).
+Any server that answers those will do, and nothing else has to be said:
+
+| Answer | |
+| --- | --- |
+| 200 to the first request, without a range | all there is so far |
+| 206 | what is new. It may end anywhere, in the middle of a message too |
+| 416 | nothing new yet |
+| 404, 410 | it is gone, and so over. What was downloaded plays to its end |
+| anything else, or none | asked again. The picture waits, for as long as it takes |
+
+It is over at the recording's own end mark, two int32 of -1. A server whose recorder went away without one
+has to add it. To show a match later than it is played, hold the bytes back on the server.
+
+For a match of several maps give `more: true`, and `setPlaylist` with each new one:
+
+```js
+player.setPlaylist([{ recording: '/live/1.tv_84', live: true }, { recording: '/live/2.tv_84', live: true }], true);
+```
+
+Who watched the last map to its end goes on with the new one by itself; who is elsewhere stays there.
+Without `more` the player says at the end that the match is over.
+
+`BASE=<url of the player's folder> node viewer/live.mjs <recording> ...` feeds recordings from disk like that, on a
+page to try it with.
 
 ## The viewer alone
 
@@ -89,6 +123,7 @@ const viewer = await createViewer({ canvas, recording: '/demo.tv_84', map: 'supp
 | --- | --- |
 | `canvas` | sized by CSS; the picture follows its size |
 | `recording` | URL, or a `File`. Its name ends in `.tv_84` or `.dm_84`. A player's demo has to be of ET: Legacy, and shows that player and no other: `follow`, whatever the slot, goes back from the free camera |
+| `live` | `true` for an ETLTV recording that is still being written: see Live matches |
 | `map` | its name, the recording's own if not given. The pak comes from `mapsUrl` by the name the recording gives it (`et_brewdog` is in `et_brewdog_b7.pk3`), or by the map's if it gives none |
 | `licenseAccepted` | `true` once the visitor accepted id's licence (`LICENSE_URL`). Nothing is downloaded before |
 | `config` | text of a config, run before the renderer starts |
@@ -110,11 +145,11 @@ It rejects with a `ViewerError`, whose `reason` is `license`, `webgl`, `recordin
 
 | Viewer | |
 | --- | --- |
-| `state()` | `{ active, time, length, slot, wanted, paused, ended, speed, console, origin, angles, scores, wallhack }`. Times are ms from the start of the recording. `slot` is the player in view, -1 in the free camera; `wanted` the one asked for; `origin` is where the view is, in map units, `angles` its pitch and yaw. Not `active` while loading or jumping. Cheap enough for every frame |
+| `state()` | `{ active, time, length, slot, wanted, paused, ended, live, waiting, speed, console, origin, angles, scores, wallhack }`. Times are ms from the start of the recording. `live` while it is still being written, and `waiting` when it ran out: it goes on once three seconds more are there. `slot` is the player in view, -1 in the free camera; `wanted` the one asked for; `origin` is where the view is, in map units, `angles` its pitch and yaw. Not `active` while loading or jumping. Cheap enough for every frame |
 | `players()` | `[{ slot, team, name }]`, names with their colour codes |
 | `play()`, `pause()` | |
 | `seek(ms)` | kept within the recording. The player in view and the pause stay |
-| `prepare({ recording, map, teams }, onProgress)` | downloads another ETLTV recording while this one plays, and gives a promise of a function that plays it in its place. Call that once, and follow somebody again. `onProgress` is as `onLoading` |
+| `prepare({ recording, live, map, teams }, onProgress)` | downloads another ETLTV recording while this one plays, and gives a promise of a function that plays it in its place. Call that once, and follow somebody again. `onProgress` is as `onLoading` |
 | `setSpeed(speed)` | 0.1 to 16 |
 | `setMaxFps(fps)` | at most so many pictures a second, 0 for as many as the screen shows |
 | `setVolume(volume)` | 0 to 1 |
@@ -169,3 +204,4 @@ per map, which the viewer loads over the map's own. The image takes them from
 `BROWSER=chrome|firefox node viewer/check.mjs` clicks through the test page, and
 `viewer/check-player.mjs` plays players' demos on it: `recording=<url>` for each.
 `viewer/check-ui.mjs` mounts the player in a page with styles of its own, and on a phone.
+`viewer/check-live.mjs recording=<path> next=<path>` plays recordings that are still being written.

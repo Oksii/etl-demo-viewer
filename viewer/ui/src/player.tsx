@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import broadcastHud from './broadcast-hud.dat';
 import broadcastConfig from './broadcast.cfg';
 import { useClock } from './clock.ts';
-import type { Item, ItemChanges, PlayerOptions, Round, TimelineEvent } from './options.ts';
+import type { Entry, Item, ItemChanges, PlayerOptions, Round, TimelineEvent } from './options.ts';
 import { PlayerList, PlayersButton } from './players.tsx';
 import { Select } from './select.tsx';
 import { Shell } from './shell.tsx';
@@ -27,12 +27,21 @@ const GAME_HUD = '0';
 export function mountPlayer(element: HTMLElement, options: PlayerOptions) {
 	const root = createRoot(element);
 	const changes = new Map<number, ItemChanges>();
-	const render = () => root.render(<Player options={options} changes={new Map(changes)} />);
+	let now = options;
+	const render = () => root.render(<Player options={now} changes={new Map(changes)} />);
 	render();
 	return {
 		/** What was not known yet of an item of the playlist, or is different now. */
 		update: (item: number, change: ItemChanges) => {
 			changes.set(item, { ...changes.get(item), ...change });
+			render();
+		},
+		/**
+		 * The match's maps as they are now, those there were in the same places, and
+		 * whether more will come. What plays goes on.
+		 */
+		setPlaylist: (playlist: Entry[], more = false) => {
+			now = { ...now, playlist, more };
 			render();
 		},
 		unmount: () => root.unmount(),
@@ -41,7 +50,7 @@ export function mountPlayer(element: HTMLElement, options: PlayerOptions) {
 
 function Player({ options, changes }: { options: PlayerOptions; changes: ReadonlyMap<number, ItemChanges> }) {
 	const index = options.start?.item ?? 0;
-	const entry = options.playlist[index];
+	const [entry] = useState(options.playlist[index]);
 	const [first, setFirst] = useState(() => ('load' in entry ? null : entry));
 	const [failed, setFailed] = useState(false);
 	useEffect(() => {
@@ -94,6 +103,7 @@ function Playing({
 		[lines, options.settings, huds.length > 0 && `set cg_altHud "${hud}"`].filter(Boolean).join('\n');
 	const viewer = useViewer({
 		recording: first.item.recording,
+		live: first.item.live,
 		map: first.item.map,
 		config: settled(look.config),
 		hud: look.hud,
@@ -104,15 +114,23 @@ function Playing({
 		onLog: options.onLog,
 		onReady: options.onReady,
 		start: {
-			atMs: options.start?.time ?? beginning({ ...first.item, ...changes.get(first.index) }),
+			atMs:
+				options.start?.time ??
+				(first.item.live ? Infinity : beginning({ ...first.item, ...changes.get(first.index) })),
 			slot: options.start?.slot ?? null,
 		},
 	});
 	const { clock, playback, shown } = viewer;
 	const { followed } = playback;
 	const layout = useLayout();
-	const { playlist } = options;
-	const { index, go, upNext, cancel, ...playing } = usePlaylist(playlist, first, changes, viewer);
+	const { playlist, more = false } = options;
+	const { index, go, goNext, live, upNext, cancel, waiting, over, ...playing } = usePlaylist(
+		playlist,
+		more,
+		first,
+		changes,
+		viewer,
+	);
 	const item = { ...playing.item, ...changes.get(index) };
 	const { rounds = NO_ROUNDS, events = NO_EVENTS, playerNames } = item;
 
@@ -134,6 +152,8 @@ function Playing({
 			image={item.image}
 			recordingBytes={item.bytes ?? 0}
 			back={options.back}
+			live={live}
+			onPictureInPicture={options.onPictureInPicture}
 			players={several ? <PlayersButton {...list} keys={layout === 'desk'} /> : undefined}
 			playerList={several ? <PlayerList {...list} /> : undefined}
 			choices={
@@ -175,9 +195,11 @@ function Playing({
 				</>
 			}
 			card={
-				upNext === null ? undefined : (
-					<UpNext label={labelOf(playlist[upNext], upNext)} onPlay={() => go(upNext)} onCancel={cancel} />
-				)
+				upNext !== null ? (
+					<UpNext label={labelOf(playlist[upNext], upNext)} onPlay={goNext} onCancel={cancel} />
+				) : waiting || over ? (
+					<p className="etlp-words etlp-next">{waiting ? 'Waiting for the next map' : 'The match is over'}</p>
+				) : undefined
 			}
 			timeline={
 				<Timeline

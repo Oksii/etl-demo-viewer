@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import type { Live } from './live-button.tsx';
 import type { Entry, Item, ItemChanges } from './options.ts';
-import type { Start, useViewer } from './use-viewer.ts';
+import { LIVE_MS, type Start, type useViewer } from './use-viewer.ts';
 
 /** The next map is downloaded this long before the end of the one that plays. */
 const AHEAD_MS = 120_000;
@@ -19,6 +20,8 @@ type Ahead = { index: number; item: Promise<Item>; prepared: Promise<() => Promi
 /** Which recording of the list plays, and how it goes on to another. */
 export function usePlaylist(
 	playlist: readonly Entry[],
+	/** The match goes on: more maps will come. */
+	more: boolean,
 	first: { index: number; item: Item },
 	changes: ReadonlyMap<number, ItemChanges>,
 	viewer: ReturnType<typeof useViewer>,
@@ -35,8 +38,8 @@ export function usePlaylist(
 	const prepare = (index: number): Ahead => {
 		progress.current = { loaded: 0, total: 0 };
 		const item = loadEntry(playlist[index]);
-		const prepared = item.then(async ({ recording, map, teams }) => {
-			const play = await viewer.prepare({ recording, map, teams }, (loaded, total) => {
+		const prepared = item.then(async ({ recording, live, map, teams }) => {
+			const play = await viewer.prepare({ recording, live, map, teams }, (loaded, total) => {
 				if (ahead.current?.index !== index) return;
 				progress.current = { loaded, total };
 				if (changing.current) viewer.showProgress(loaded, total);
@@ -47,12 +50,16 @@ export function usePlaylist(
 		return { index, item, prepared };
 	};
 
-	const go = async (index: number) => {
+	/** `latest` is for one still being written: its latest moment, not its first round. */
+	const go = async (index: number, latest: boolean) => {
 		if (changing.current || index === current.index) return;
 		changing.current = true;
 		if (ahead.current?.index !== index) ahead.current = prepare(index);
 		const { item, prepared } = ahead.current;
-		const start = item.then((it): Start => ({ atMs: beginning({ ...it, ...changes.get(index) }), slot: null }));
+		const start = item.then((it): Start => ({
+			atMs: latest && it.live ? Infinity : beginning({ ...it, ...changes.get(index) }),
+			slot: null,
+		}));
 		const changed = viewer.change(prepared, start);
 		viewer.showProgress(progress.current.loaded, progress.current.total);
 		await item.then(
@@ -83,11 +90,40 @@ export function usePlaylist(
 	// Back from the end, it counts down again the next time.
 	if (cancelled && !playback.ended) setCancelled(false);
 
+	// Whoever watched the last map to its end goes on with the next one as soon as there is one.
+	const waiting = playback.ended && next === null && more;
+	const [waited, setWaited] = useState(false);
+	if (waiting && !waited) setWaited(true);
+	if (!playback.ended && waited) setWaited(false);
+	const goOn = useEffectEvent((index: number) => void go(index, true));
+	useEffect(() => {
+		if (waited && next !== null) goOn(next);
+	}, [waited, next]);
+
+	const last = playlist.length - 1;
+	const lastEntry = playlist[last];
+	const inLast = current.index === last;
+	const isLive: boolean = more || (inLast ? playback.live : 'live' in lastEntry && Boolean(lastEntry.live));
+
 	return {
 		...current,
-		go: (index: number) => void go(index),
+		go: (index: number) => void go(index, true),
+		/** The next one from its beginning, after this one. */
+		goNext: () => next !== null && void go(next, false),
+		/** Nothing while the match is not live. */
+		live: isLive
+			? ({
+					isHere: (now: number) =>
+						inLast && (playback.ended || (playback.live && playback.lengthMs - now < LIVE_MS)),
+					go: () => (inLast ? viewer.seek(playback.lengthMs) : void go(last, true)),
+				} satisfies Live)
+			: undefined,
+		/** At the end of the last map so far. */
+		waiting,
+		/** At the end of a match that was live. */
+		over: playback.ended && next === null && !more && Boolean(current.item.live),
 		/** What to offer at the end of this one. */
-		upNext: next !== null && playback.ended && !cancelled ? next : null,
+		upNext: next !== null && playback.ended && !cancelled && !waited ? next : null,
 		cancel: () => setCancelled(true),
 	};
 }

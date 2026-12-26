@@ -2,6 +2,7 @@ import { ListOrdered, type LucideIcon, Maximize, Pause, Play, ScanEye, Video, Vo
 import type { ReactNode } from 'react';
 import { Time } from './controls.tsx';
 import { IconButton } from './icon-button.tsx';
+import { type Live, LiveButton } from './live-button.tsx';
 import { SpeedSelect } from './select.tsx';
 import type { useViewer } from './use-viewer.ts';
 
@@ -9,6 +10,7 @@ import type { useViewer } from './use-viewer.ts';
 export function TouchControls({
 	viewer,
 	upright,
+	live,
 	players,
 	choices,
 	onFullscreen,
@@ -16,6 +18,7 @@ export function TouchControls({
 }: {
 	viewer: ReturnType<typeof useViewer>;
 	upright: boolean;
+	live?: Live;
 	players?: ReactNode;
 	choices?: ReactNode;
 	/** Where the browser can: an iPhone's cannot. */
@@ -24,7 +27,12 @@ export function TouchControls({
 	children: ReactNode;
 }) {
 	const { clock, playback, volume } = viewer;
-	const time = <Time clock={clock} lengthMs={playback.lengthMs} />;
+	const time = (
+		<div className="etlp-group">
+			<Time clock={clock} lengthMs={playback.lengthMs} />
+			{live ? <LiveButton live={live} clock={clock} /> : null}
+		</div>
+	);
 	const views: [LucideIcon, string, boolean, () => void][] = [
 		[Video, 'Free camera', playback.followed === null, viewer.toggleCamera],
 		[ScanEye, 'Wallhack', playback.wallhack, viewer.toggleWallhack],
