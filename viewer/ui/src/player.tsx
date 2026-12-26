@@ -113,6 +113,7 @@ function Playing({
 		mapsUrl: options.mapsUrl,
 		onLog: options.onLog,
 		onReady: options.onReady,
+		movable: Boolean(options.onPictureInPicture),
 		start: {
 			atMs:
 				options.start?.time ??
@@ -122,7 +123,7 @@ function Playing({
 	});
 	const { clock, playback, shown } = viewer;
 	const { followed } = playback;
-	const layout = useLayout();
+	const layout = useLayout(Boolean(options.onPictureInPicture));
 	const { playlist, more = false } = options;
 	const { index, go, goNext, live, upNext, cancel, waiting, over, ...playing } = usePlaylist(
 		playlist,
