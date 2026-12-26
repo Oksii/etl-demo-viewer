@@ -5,7 +5,6 @@ import { type Clock, formatMmss, useClock } from './clock.ts';
 import { IconButton } from './icon-button.tsx';
 import { KeysList } from './keys.tsx';
 import { type Live, LiveButton } from './live-button.tsx';
-import { SpeedSelect } from './select.tsx';
 import type { Playback, useViewer } from './use-viewer.ts';
 
 /** Playback, the timeline, the camera, the sound and the screen, in one row. */
@@ -15,6 +14,7 @@ export function Controls({
 	onPictureInPicture,
 	players,
 	choices,
+	settings,
 	onFullscreen,
 	children,
 }: {
@@ -25,6 +25,7 @@ export function Controls({
 	players?: ReactNode;
 	/** The map and the HUD, where there are several. */
 	choices?: ReactNode;
+	settings: ReactNode;
 	onFullscreen: () => void;
 	/** The timeline. */
 	children: ReactNode;
@@ -37,7 +38,6 @@ export function Controls({
 			</IconButton>
 			<Time clock={clock} playback={playback} />
 			{live ? <LiveButton live={live} clock={clock} /> : null}
-			<SpeedSelect speed={playback.speed} onSpeed={viewer.setSpeed} />
 			<div className="etlp-grow">{children}</div>
 			{players}
 			{choices}
@@ -59,6 +59,7 @@ export function Controls({
 					onChange={(e) => viewer.setVolume(Number(e.target.value))}
 				/>
 			</label>
+			{settings}
 			<KeysList onePlayer={!players} binds={binds} />
 			{onPictureInPicture ? (
 				<IconButton aria-label="Picture in picture" onClick={onPictureInPicture}>

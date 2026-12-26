@@ -258,9 +258,9 @@
 	padding: 12px;
 }
 
-.etlp-players.etlp-look {
+.etlp-players.etlp-settings {
 	grid-template-columns: none;
-	grid-auto-columns: 168px;
+	grid-auto-columns: minmax(96px, max-content);
 	grid-auto-flow: column;
 	width: auto;
 }
@@ -520,9 +520,15 @@
 	white-space: nowrap;
 }
 
+.etlp .etlp-live {
+	flex-shrink: 0;
+	gap: 5px;
+	font-size: 12px;
+}
+
 .etlp .etlp-live::before {
-	width: 8px;
-	height: 8px;
+	width: 6px;
+	height: 6px;
 	border-radius: 50%;
 	background: var(--text-faint);
 	content: '';
@@ -547,34 +553,19 @@
 
 /* Less in the bar where the page has less room for it. The keys do the same. */
 
-@media (max-width: 1399px) {
+@media (max-width: 1279px) {
 	.etlp-desk .etlp-hint {
 		display: none;
 	}
 }
 
-@media (min-width: 600px) and (max-width: 1399px) {
-	.etlp-desk .etlp-row {
-		flex-wrap: wrap;
-	}
-
-	.etlp-desk .etlp-row > .etlp-grow {
-		order: -1;
-		flex-basis: 100%;
-	}
-
-	.etlp-desk .etlp-volume {
-		margin-left: auto;
-	}
-}
-
 @media (max-width: 899px) {
-	.etlp-desk .etlp-row > :is(.etlp-time, [aria-label='Speed'], [aria-label='Keys']) {
+	.etlp-desk .etlp-row > :is(.etlp-time, [aria-label='Keys']) {
 		display: none;
 	}
 
-	.etlp-desk .etlp-volume input {
-		width: 48px;
+	.etlp-desk .etlp-grow {
+		min-width: 160px;
 	}
 }
 

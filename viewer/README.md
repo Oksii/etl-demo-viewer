@@ -145,7 +145,7 @@ It rejects with a `ViewerError`, whose `reason` is `license`, `webgl`, `recordin
 
 | Viewer | |
 | --- | --- |
-| `state()` | `{ active, time, length, slot, wanted, paused, ended, live, waiting, speed, console, origin, angles, scores, wallhack }`. Times are ms from the start of the recording. `live` while it is still being written, and `waiting` when it ran out: it goes on once three seconds more are there. `slot` is the player in view, -1 in the free camera; `wanted` the one asked for; `origin` is where the view is, in map units, `angles` its pitch and yaw. Not `active` while loading or jumping. Cheap enough for every frame |
+| `state()` | `{ active, time, length, slot, wanted, paused, ended, live, waiting, speed, console, origin, angles, scores, wallhack }`. Times are ms from the start of the recording. `live` while it is still being written, and `waiting` when it ran out: it goes on once ten seconds more are there. `slot` is the player in view, -1 in the free camera; `wanted` the one asked for; `origin` is where the view is, in map units, `angles` its pitch and yaw. Not `active` while loading or jumping. Cheap enough for every frame |
 | `players()` | `[{ slot, team, name }]`, names with their colour codes |
 | `play()`, `pause()` | |
 | `seek(ms)` | kept within the recording. The player in view and the pause stay |

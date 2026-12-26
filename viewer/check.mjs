@@ -43,10 +43,10 @@ try {
 	const wake = async () => { await page.mouse.move(800, 300); await page.mouse.move(810, 310); await wait(200); }; // the bar goes when the mouse rests
 	const press = async (name) => { await wake(); await page.click(`.etlp [aria-label="${name}"]`); };
 	const setSpeed = async (speed) => {
-		await press('Speed');
-		await page.waitForSelector('[role=option]');
+		await press('Settings');
+		await page.waitForSelector('.etlp-settings');
 		await wait(200);
-		for (const option of await page.$$('[role=option]')) {
+		for (const option of await page.$$('.etlp-settings button')) {
 			if (await option.evaluate((e) => e.textContent) === `${speed}×`) {
 				await option.click();
 				return;

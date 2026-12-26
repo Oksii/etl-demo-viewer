@@ -6,13 +6,14 @@ import { useClock } from './clock.ts';
 import type { Entry, Item, ItemChanges, PlayerOptions, Round, TimelineEvent } from './options.ts';
 import { PlayerList, PlayersButton } from './players.tsx';
 import { Select } from './select.tsx';
+import { SettingsButton } from './settings.tsx';
 import { Shell } from './shell.tsx';
 import { Cover } from './stage.tsx';
 import { Timeline } from './timeline.tsx';
 import { UpNext } from './up-next.tsx';
 import { useLayout } from './use-layout.ts';
 import { beginning, labelOf, loadEntry, usePlaylist } from './use-playlist.ts';
-import { LookButton, useLook } from './look.tsx';
+import { useLook } from './look.tsx';
 import { useViewer } from './use-viewer.ts';
 import { type Look, STYLES_URL } from './viewer.ts';
 
@@ -157,6 +158,19 @@ function Playing({
 			onPictureInPicture={options.onPictureInPicture}
 			players={several ? <PlayersButton {...list} keys={layout === 'desk'} /> : undefined}
 			playerList={several ? <PlayerList {...list} /> : undefined}
+			settings={
+				<SettingsButton
+					speed={playback.speed}
+					onSpeed={viewer.setSpeed}
+					hasConfig={own?.config !== undefined}
+					huds={looks.huds}
+					choice={looks.choice}
+					onChoose={(choice) => {
+						const next = looks.choose(choice);
+						viewer.setLook({ ...next, config: settled(next.config) });
+					}}
+				/>
+			}
 			choices={
 				<>
 					{playlist.length > 1 ? (
@@ -165,17 +179,6 @@ function Playing({
 							value={String(index)}
 							onChange={(value) => go(Number(value))}
 							options={playlist.map((entry, i) => ({ value: String(i), label: labelOf(entry, i) }))}
-						/>
-					) : null}
-					{own?.config !== undefined || looks.huds.length > 0 ? (
-						<LookButton
-							hasConfig={own?.config !== undefined}
-							huds={looks.huds}
-							choice={looks.choice}
-							onChoose={(choice) => {
-								const next = looks.choose(choice);
-								viewer.setLook({ ...next, config: settled(next.config) });
-							}}
 						/>
 					) : null}
 					{huds.length > 0 ? (
