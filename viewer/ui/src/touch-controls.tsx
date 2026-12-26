@@ -29,7 +29,7 @@ export function TouchControls({
 	const { clock, playback, volume } = viewer;
 	const time = (
 		<div className="etlp-group">
-			<Time clock={clock} lengthMs={playback.lengthMs} />
+			<Time clock={clock} playback={playback} />
 			{live ? <LiveButton live={live} clock={clock} /> : null}
 		</div>
 	);

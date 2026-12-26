@@ -47,7 +47,7 @@ extern void SV_CL_DemoMoveViewer(const vec3_t origin);
 extern qboolean IN_IsConsoleKey(keyNum_t key, int character);
 
 #define END_MARGIN   150    ///< ms before the last snapshot: running out of them ends playback
-#define GOES_ON      3000   ///< ms there have to be again, once a recording that is still written ran out
+#define GOES_ON      10000  ///< ms there have to be again, once a recording that is still written ran out
 #define FOLLOW_RETRY 250
 
 static struct

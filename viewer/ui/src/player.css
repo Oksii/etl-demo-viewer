@@ -547,15 +547,34 @@
 
 /* Less in the bar where the page has less room for it. The keys do the same. */
 
-@media (max-width: 1099px) {
+@media (max-width: 1399px) {
 	.etlp-desk .etlp-hint {
 		display: none;
+	}
+}
+
+@media (min-width: 600px) and (max-width: 1399px) {
+	.etlp-desk .etlp-row {
+		flex-wrap: wrap;
+	}
+
+	.etlp-desk .etlp-row > .etlp-grow {
+		order: -1;
+		flex-basis: 100%;
+	}
+
+	.etlp-desk .etlp-volume {
+		margin-left: auto;
 	}
 }
 
 @media (max-width: 899px) {
 	.etlp-desk .etlp-row > :is(.etlp-time, [aria-label='Speed'], [aria-label='Keys']) {
 		display: none;
+	}
+
+	.etlp-desk .etlp-volume input {
+		width: 48px;
 	}
 }
 

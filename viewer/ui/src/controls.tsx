@@ -6,7 +6,7 @@ import { IconButton } from './icon-button.tsx';
 import { KeysList } from './keys.tsx';
 import { type Live, LiveButton } from './live-button.tsx';
 import { SpeedSelect } from './select.tsx';
-import type { useViewer } from './use-viewer.ts';
+import type { Playback, useViewer } from './use-viewer.ts';
 
 /** Playback, the timeline, the camera, the sound and the screen, in one row. */
 export function Controls({
@@ -35,7 +35,7 @@ export function Controls({
 			<IconButton aria-label={playback.playing ? 'Pause' : 'Play'} onClick={viewer.toggle}>
 				{playback.playing ? <Pause size={16} /> : <Play size={16} />}
 			</IconButton>
-			<Time clock={clock} lengthMs={playback.lengthMs} />
+			<Time clock={clock} playback={playback} />
 			{live ? <LiveButton live={live} clock={clock} /> : null}
 			<SpeedSelect speed={playback.speed} onSpeed={viewer.setSpeed} />
 			<div className="etlp-grow">{children}</div>
@@ -72,12 +72,12 @@ export function Controls({
 	);
 }
 
-export function Time({ clock, lengthMs }: { clock: Clock; lengthMs: number }) {
+export function Time({ clock, playback: { live, lengthMs } }: { clock: Clock; playback: Playback }) {
 	const now = useClock(clock, 90);
 	return (
 		<span className="etlp-time">
 			{formatMmss(now)}
-			<span> / {formatMmss(lengthMs)}</span>
+			{live ? null : <span> / {formatMmss(lengthMs)}</span>}
 		</span>
 	);
 }

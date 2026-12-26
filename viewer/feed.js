@@ -5,8 +5,8 @@
 // bytes. The recording is over at its own end mark, or once it is gone.
 
 const ASK_MS = 2000;
-/** Messages it takes to begin: the game needs its state and a first picture. */
-const BEGIN = 40;
+/** Messages it takes to begin: ten seconds, to have some in hand when they come late. */
+const BEGIN = 200;
 const HEADER = 8; // a message is its number and its length, both int32, and then its bytes
 
 /** Where the last whole message ends, how many there are, and whether the end mark comes after them. */

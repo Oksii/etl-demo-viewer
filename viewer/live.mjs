@@ -25,9 +25,6 @@ export async function createLive(path, { from = 0, until = Infinity } = {}) {
 	let size = 0;
 	let dropped = false;
 	const grow = () => {
-		if (dropped) {
-			return;
-		}
 		written += (PER_SECOND * TICK_MS) / 1000;
 		const whole = ends[Math.floor(written) - 1];
 		size = whole === undefined ? bytes.length : Math.max(size, whole + Math.floor(Math.random() * 400)); // a part of the next one, too
