@@ -12,6 +12,10 @@ export type ViewerState = {
 	wanted: number;
 	paused: 0 | 1;
 	ended: 0 | 1;
+	/** The recording is still being written. */
+	live: 0 | 1;
+	/** It ran out, and goes on when there is more. */
+	waiting: 0 | 1;
 	speed: number;
 	/** The scoreboard is up. */
 	scores: boolean;
@@ -27,7 +31,7 @@ export type ViewerPlayer = {
 };
 
 /** One recording for the viewer. */
-export type ViewerRecording = Pick<ViewerOptions, 'recording' | 'map'> & { teams?: ViewerOptions['teams'] };
+export type ViewerRecording = Pick<ViewerOptions, 'recording' | 'live' | 'map'> & { teams?: ViewerOptions['teams'] };
 
 /** Texts of a config and of a hud file. */
 export type Look = { config: string; hud: string };
@@ -64,6 +68,7 @@ export type ViewerErrorReason = 'license' | 'webgl' | 'recording' | 'format' | '
 export type ViewerOptions = {
 	canvas: HTMLCanvasElement;
 	recording: string | File;
+	live?: boolean;
 	map?: string;
 	licenseAccepted: boolean;
 	config: string;

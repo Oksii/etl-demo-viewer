@@ -949,6 +949,7 @@ void SV_CL_Skip_f(void);
 void SV_CL_LinkSnapshotEntities(void);
 void SV_CL_SeekDemo(int time);
 void SV_CL_DemoTimes(int *first, int *last);
+void SV_CL_DemoGrown(void);
 void SV_CL_DemoStill(void);
 qboolean SV_CL_DemoEnded(void);
 void SV_CL_WriteDemoMessage(msg_t *msg, int headerBytes);

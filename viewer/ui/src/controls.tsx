@@ -1,21 +1,26 @@
-import { Maximize, Pause, Play, Volume2, VolumeX } from 'lucide-react';
+import { Maximize, Pause, PictureInPicture2, Play, Volume2, VolumeX } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { keyFor } from './binds.ts';
 import { type Clock, formatMmss, useClock } from './clock.ts';
 import { IconButton } from './icon-button.tsx';
 import { KeysList } from './keys.tsx';
+import { type Live, LiveButton } from './live-button.tsx';
 import { SpeedSelect } from './select.tsx';
 import type { useViewer } from './use-viewer.ts';
 
 /** Playback, the timeline, the camera, the sound and the screen, in one row. */
 export function Controls({
 	viewer,
+	live,
+	onPictureInPicture,
 	players,
 	choices,
 	onFullscreen,
 	children,
 }: {
 	viewer: ReturnType<typeof useViewer>;
+	live?: Live;
+	onPictureInPicture?: () => void;
 	/** The list to follow one from, where there are several. */
 	players?: ReactNode;
 	/** The map and the HUD, where there are several. */
@@ -31,6 +36,7 @@ export function Controls({
 				{playback.playing ? <Pause size={16} /> : <Play size={16} />}
 			</IconButton>
 			<Time clock={clock} lengthMs={playback.lengthMs} />
+			{live ? <LiveButton live={live} clock={clock} /> : null}
 			<SpeedSelect speed={playback.speed} onSpeed={viewer.setSpeed} />
 			<div className="etlp-grow">{children}</div>
 			{players}
@@ -54,6 +60,11 @@ export function Controls({
 				/>
 			</label>
 			<KeysList onePlayer={!players} binds={binds} />
+			{onPictureInPicture ? (
+				<IconButton aria-label="Picture in picture" onClick={onPictureInPicture}>
+					<PictureInPicture2 size={16} />
+				</IconButton>
+			) : null}
 			<IconButton aria-label="Full screen" onClick={onFullscreen}>
 				<Maximize size={16} />
 			</IconButton>

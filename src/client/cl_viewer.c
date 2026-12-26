@@ -41,22 +41,27 @@
 #include <emscripten.h>
 
 extern void SV_CL_DemoTimes(int *first, int *last);
+extern void SV_CL_DemoGrown(void);
+extern qboolean SV_CL_DemoEnded(void);
 extern void SV_CL_DemoMoveViewer(const vec3_t origin);
 extern qboolean IN_IsConsoleKey(keyNum_t key, int character);
 
 #define END_MARGIN   150    ///< ms before the last snapshot: running out of them ends playback
+#define GOES_ON      3000   ///< ms there have to be again, once a recording that is still written ran out
 #define FOLLOW_RETRY 250
 
 static struct
 {
 	qboolean paused;
 	qboolean ended;
+	qboolean live;           ///< the recording is still being written
+	qboolean waiting;        ///< for more of it
 	int slot;                ///< who to follow, -1 for the free camera
 	int followTime;          ///< cls.realtime of the last try
 	int jump;                ///< frames until a jump asked for has begun
 	vec3_t origin;           ///< where the last picture was taken from
 	vec3_t angles;
-} viewer = { qfalse, qfalse, -1, 0, 0, { 0.f, 0.f, 0.f }, { 0.f, 0.f, 0.f } };
+} viewer = { qfalse, qfalse, qfalse, qfalse, -1, 0, 0, { 0.f, 0.f, 0.f }, { 0.f, 0.f, 0.f } };
 
 #define FLY_SPEED    640.f  ///< as fast as a spectator flies
 #define FLY_FASTER   2.8f   ///< and with sprint
@@ -233,7 +238,7 @@ EMSCRIPTEN_KEEPALIVE void Viewer_Turn(float yaw, float pitch)
 void CL_ViewerFrame(void)
 {
 	int      first, last;
-	qboolean paused, following;
+	qboolean paused, following, ranOut;
 
 	if (viewer.jump)
 	{
@@ -246,7 +251,14 @@ void CL_ViewerFrame(void)
 	}
 
 	CL_ViewerTimes(&first, &last);
-	viewer.ended = last && cl.snap.serverTime >= last - END_MARGIN;
+	// at speed the last snapshots may never be sent
+	ranOut         = last && (SV_CL_DemoEnded() || cl.snap.serverTime >= last - END_MARGIN);
+	viewer.ended   = !viewer.live && ranOut;
+	viewer.waiting = viewer.live && (ranOut || (viewer.waiting && last - cl.snap.serverTime < GOES_ON));
+	if (viewer.waiting && com_timescale->value > 1.f)
+	{
+		Cvar_Set("timescale", "1"); // it caught up
+	}
 
 	if (clc.demo.playing)
 	{
@@ -267,7 +279,7 @@ void CL_ViewerFrame(void)
 		CL_AddReliableCommand(viewer.slot < 0 ? "follow" : va("follow %i", viewer.slot)); // without a name it stops
 	}
 
-	paused = viewer.paused || viewer.ended;
+	paused = viewer.paused || viewer.ended || viewer.waiting;
 	if (paused != (cl_paused->integer != 0))
 	{
 		Cvar_Set("cl_paused", paused ? "1" : "0");
@@ -304,6 +316,17 @@ EMSCRIPTEN_KEEPALIVE void Viewer_Play(const char *name)
 	Cbuf_AddText(va("tv demo %s\n", name));
 	viewer.ended = qfalse;
 	viewer.jump  = 2; // the next frame runs it
+}
+
+/**
+ * @brief Whether the TV recording is still being written, and that whole
+ * messages were added to its file. Say so before it plays, too
+ * @param[in] live
+ */
+EMSCRIPTEN_KEEPALIVE void Viewer_Grown(int live)
+{
+	viewer.live = live ? qtrue : qfalse;
+	SV_CL_DemoGrown();
 }
 
 /**
@@ -495,10 +518,10 @@ EMSCRIPTEN_KEEPALIVE const char *Viewer_State(void)
 		slot = wanted = active && !camera.on ? cl.snap.ps.clientNum : -1;
 	}
 	CL_ViewerTimes(&first, &last);
-	return va("{\"active\":%i,\"time\":%i,\"length\":%i,\"slot\":%i,\"wanted\":%i,\"paused\":%i,\"ended\":%i,\"speed\":%f,\"console\":%i,\"origin\":[%f,%f,%f],\"angles\":[%f,%f]}",
+	return va("{\"active\":%i,\"time\":%i,\"length\":%i,\"slot\":%i,\"wanted\":%i,\"paused\":%i,\"ended\":%i,\"live\":%i,\"waiting\":%i,\"speed\":%f,\"console\":%i,\"origin\":[%f,%f,%f],\"angles\":[%f,%f]}",
 	          active, active ? MAX(0, cl.serverTime - first) : -1, last ? last - first : 0,
 	          slot, wanted,
-	          viewer.paused, viewer.ended, com_timescale->value, Viewer_ConsoleIsOpen(),
+	          viewer.paused, viewer.ended, viewer.live, viewer.waiting, com_timescale->value, Viewer_ConsoleIsOpen(),
 	          viewer.origin[0], viewer.origin[1], viewer.origin[2],
 	          AngleNormalize180(viewer.angles[PITCH]), AngleNormalize180(viewer.angles[YAW]));
 }

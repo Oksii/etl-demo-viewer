@@ -24,6 +24,10 @@ export type Playback = {
 	playing: boolean;
 	/** At the end of the recording. */
 	ended: boolean;
+	/** The recording is still being written. */
+	live: boolean;
+	/** It ran out, and goes on when there is more. */
+	waiting: boolean;
 	speed: number;
 	/** The slot followed, null in the free camera. */
 	followed: number | null;
@@ -35,7 +39,7 @@ export type Playback = {
 /** What to play first and how; read once, the game starts only once in a page. */
 export type ViewerSource = Pick<
 	ViewerOptions,
-	'recording' | 'map' | 'config' | 'hud' | 'teams' | 'paksUrl' | 'mapsUrl' | 'onLog'
+	'recording' | 'live' | 'map' | 'config' | 'hud' | 'teams' | 'paksUrl' | 'mapsUrl' | 'onLog'
 > & {
 	binds: Bind[];
 	/** The viewer, once it plays. */
@@ -43,8 +47,15 @@ export type ViewerSource = Pick<
 	start: Start;
 };
 
-/** Where a recording begins, and on whom: the first player for null. */
+/** Where a recording begins, and on whom: the first player for null. Past the latest moment it is that one. */
 export type Start = { atMs: number; slot: number | null };
+
+/** What is kept between playback and the latest moment of a recording still being written: it comes in pieces. */
+const BEHIND_MS = 5_000;
+/** This close to the latest moment is live. */
+export const LIVE_MS = 15_000;
+/** The last moment to jump to. */
+const lastMoment = (lengthMs: number, live: boolean) => Math.max(0, lengthMs - (live ? BEHIND_MS : 0));
 
 /** What a phone draws when asked to stay cool. */
 const CAPPED_FPS = 30;
@@ -73,6 +84,8 @@ export function useViewer(source: ViewerSource) {
 	const [playback, setPlayback] = useState<Playback>({
 		playing: true,
 		ended: false,
+		live: false,
+		waiting: false,
 		speed: 1,
 		followed: source.start.slot,
 		lengthMs: 0,
@@ -110,7 +123,8 @@ export function useViewer(source: ViewerSource) {
 				const state = running.state();
 				if (!state.active || leaving.current) return;
 				if (begin.current) {
-					const { atMs, slot, change } = begin.current;
+					const { slot, change } = begin.current;
+					const atMs = Math.min(begin.current.atMs, lastMoment(state.length, Boolean(state.live)));
 					// A player's own demo begins on that player.
 					if (state.wanted < 0 || change) {
 						const there = running.players().filter((p) => p.team !== 'spectator');
@@ -123,7 +137,8 @@ export function useViewer(source: ViewerSource) {
 					}
 					begin.current = null;
 					setPlayback((p) => ({ ...p, ended: false, lengthMs: state.length }));
-					if (atMs > 0) {
+					// Not for a recording that has only just begun: the map would load again.
+					if (atMs > 0 && !(state.live && state.length < LIVE_MS)) {
 						clock.set(atMs);
 						setStage({ name: 'jump', toMs: atMs });
 						running.seek(atMs);
@@ -135,6 +150,8 @@ export function useViewer(source: ViewerSource) {
 				const now: Playback = {
 					playing: !state.paused && !state.ended,
 					ended: Boolean(state.ended),
+					live: Boolean(state.live),
+					waiting: Boolean(state.waiting),
 					speed: Number(state.speed.toFixed(2)),
 					followed: state.wanted < 0 ? null : state.wanted,
 					lengthMs: state.length,
@@ -191,7 +208,9 @@ export function useViewer(source: ViewerSource) {
 
 	const seek = (ms: number) => {
 		if (!viewer.current) return;
-		const toMs = Math.max(0, Math.min(ms, playback.lengthMs));
+		const toMs = Math.max(0, Math.min(ms, lastMoment(playback.lengthMs, playback.live)));
+		// On from the latest moment there is nowhere to go.
+		if (playback.live && ms > clock.now() && toMs <= clock.now()) return;
 		clock.set(toMs);
 		setStage({ name: 'jump', toMs });
 		viewer.current.seek(toMs);

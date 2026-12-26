@@ -346,6 +346,7 @@ static struct
 	char demoName[MAX_QPATH];
 	int firstTime;
 	int lastTime;
+	int scanned;                     ///< bytes of the file that lastTime counts
 	demoPoint_t points[MAX_DEMO_POINTS];
 } demoPoints;
 
@@ -440,10 +441,10 @@ static void SV_CL_SaveDemoPoint(void)
 }
 
 /**
- * @brief Finds the time of the recording's last snapshot, without playing it
- * @return 0 if there is none
+ * @brief Finds the time of the recording's last snapshot, without playing it.
+ * Looks only at what was added since the last time
  */
-static int SV_CL_FindLastTime(void)
+static void SV_CL_FindLastTime(void)
 {
 	static byte data[MAX_MSGLEN];
 	int         offsets[16];
@@ -451,7 +452,7 @@ static int SV_CL_FindLastTime(void)
 	int         count = 0, i, time = 0;
 	int         start = FS_FTell(svclc.demo.file);
 
-	(void)FS_Seek(svclc.demo.file, 0, FS_SEEK_SET);
+	(void)FS_Seek(svclc.demo.file, demoPoints.scanned, FS_SEEK_SET);
 	while (FS_Read(header, 8, svclc.demo.file) == 8 && LittleLong(header[1]) > 0)
 	{
 		offsets[count++ % ARRAY_LEN(offsets)] = FS_FTell(svclc.demo.file) - 4;
@@ -459,6 +460,7 @@ static int SV_CL_FindLastTime(void)
 		{
 			break;
 		}
+		demoPoints.scanned = FS_FTell(svclc.demo.file);
 	}
 
 	for (i = 1; i <= MIN(count, (int)ARRAY_LEN(offsets)) && !time; i++)
@@ -487,7 +489,21 @@ static int SV_CL_FindLastTime(void)
 		}
 	}
 	(void)FS_Seek(svclc.demo.file, start, FS_SEEK_SET);
-	return time;
+	if (time)
+	{
+		demoPoints.lastTime = time;
+	}
+}
+
+/**
+ * @brief Whole messages were added to the recording that plays
+ */
+void SV_CL_DemoGrown(void)
+{
+	if (svclc.demo.playing && svclc.demo.file)
+	{
+		SV_CL_FindLastTime();
+	}
 }
 
 /**
@@ -732,7 +748,7 @@ static void SV_CL_DemoStart(char *demo, int time)
 			free(demoPoints.points[i].data);
 		}
 		Com_Memset(&demoPoints, 0, sizeof(demoPoints));
-		demoPoints.lastTime = SV_CL_FindLastTime();
+		SV_CL_FindLastTime();
 	}
 	else if (time)
 	{
