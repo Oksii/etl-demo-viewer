@@ -3,7 +3,6 @@ import type { ReactNode } from 'react';
 import { Time } from './controls.tsx';
 import { IconButton } from './icon-button.tsx';
 import { type Live, LiveButton } from './live-button.tsx';
-import { SpeedSelect } from './select.tsx';
 import type { useViewer } from './use-viewer.ts';
 
 /** The controls for fingers: two rows sideways, the views with their names upright. */
@@ -13,6 +12,7 @@ export function TouchControls({
 	live,
 	players,
 	choices,
+	settings,
 	onFullscreen,
 	children,
 }: {
@@ -21,6 +21,7 @@ export function TouchControls({
 	live?: Live;
 	players?: ReactNode;
 	choices?: ReactNode;
+	settings: ReactNode;
 	/** Where the browser can: an iPhone's cannot. */
 	onFullscreen?: () => void;
 	/** The timeline. */
@@ -29,7 +30,7 @@ export function TouchControls({
 	const { clock, playback, volume } = viewer;
 	const time = (
 		<div className="etlp-group">
-			<Time clock={clock} lengthMs={playback.lengthMs} />
+			<Time clock={clock} playback={playback} />
 			{live ? <LiveButton live={live} clock={clock} /> : null}
 		</div>
 	);
@@ -39,12 +40,9 @@ export function TouchControls({
 		[ListOrdered, 'Scores', playback.scores, viewer.toggleScores],
 	];
 	const playing = (
-		<div className="etlp-group">
-			<IconButton aria-label={playback.playing ? 'Pause' : 'Play'} onClick={viewer.toggle}>
-				{playback.playing ? <Pause size={18} /> : <Play size={18} />}
-			</IconButton>
-			<SpeedSelect speed={playback.speed} onSpeed={viewer.setSpeed} />
-		</div>
+		<IconButton aria-label={playback.playing ? 'Pause' : 'Play'} onClick={viewer.toggle}>
+			{playback.playing ? <Pause size={18} /> : <Play size={18} />}
+		</IconButton>
 	);
 	const screen = (
 		<div className="etlp-group">
@@ -64,6 +62,7 @@ export function TouchControls({
 			>
 				{volume > 0 ? <Volume2 size={18} /> : <VolumeX size={18} />}
 			</IconButton>
+			{settings}
 			{onFullscreen ? (
 				<IconButton aria-label="Full screen" onClick={onFullscreen}>
 					<Maximize size={18} />

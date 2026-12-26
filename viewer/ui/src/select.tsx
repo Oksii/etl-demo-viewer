@@ -37,19 +37,3 @@ export function Select({
 		</Base.Root>
 	);
 }
-
-/** The wheel sets any between them. */
-const SPEEDS = [0.25, 0.5, 1, 2, 4, 8];
-
-export function SpeedSelect({ speed, onSpeed }: { speed: number; onSpeed: (speed: number) => void }) {
-	return (
-		<Select
-			label="Speed"
-			value={String(speed)}
-			onChange={(value) => onSpeed(Number(value))}
-			options={[...new Set([...SPEEDS, speed])]
-				.sort((a, b) => a - b)
-				.map((s) => ({ value: String(s), label: `${s}×` }))}
-		/>
-	);
-}

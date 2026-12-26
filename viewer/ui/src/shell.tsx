@@ -28,6 +28,7 @@ export function Shell({
 	players,
 	playerList,
 	choices,
+	settings,
 	card,
 	timeline,
 }: {
@@ -45,6 +46,7 @@ export function Shell({
 	playerList?: ReactNode;
 	/** What there is to choose from: the map and the HUD. */
 	choices?: ReactNode;
+	settings: ReactNode;
 	/** Over the picture, once it has come to its end. */
 	card?: ReactNode;
 	timeline: ReactNode;
@@ -116,6 +118,7 @@ export function Shell({
 								live={live}
 								players={upright ? undefined : players}
 								choices={choices}
+								settings={settings}
 								onFullscreen={document.fullscreenEnabled ? toggleFullScreen : undefined}
 							>
 								{timeline}
@@ -127,6 +130,7 @@ export function Shell({
 								onPictureInPicture={onPictureInPicture}
 								players={players}
 								choices={choices}
+								settings={settings}
 								onFullscreen={toggleFullScreen}
 							>
 								{timeline}

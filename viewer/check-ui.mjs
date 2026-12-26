@@ -125,9 +125,9 @@ async function desk() {
 	await page.keyboard.press('Escape');
 	await page.click('.etlp [aria-label="Full screen"]');
 	await wait(500);
-	await page.click('.etlp [aria-label=Speed]');
+	await page.click('.etlp [aria-label=Settings]');
 	await wait(300);
-	check('popups show in full screen too', await page.evaluate(() => document.fullscreenElement?.contains(document.querySelector('[role=option]'))));
+	check('popups show in full screen too', await page.evaluate(() => document.fullscreenElement?.contains(document.querySelector('.etlp-settings'))));
 	await page.evaluate(() => document.exitFullscreen());
 	await page.evaluate(() => player.unmount());
 	check('goes without a trace', await page.evaluate(() => document.getElementById('here').childElementCount === 0));
@@ -191,7 +191,7 @@ async function small() {
 	check('small it keeps the few that matter', corner.fits && corner.desk && corner.labels.join() === 'Pause,Picture in picture,Full screen', corner);
 	const middle = await bar(840);
 	await shot('middle');
-	check('with more room there are more', middle.fits && middle.labels.length > 3 && !middle.labels.includes('Speed'), middle);
+	check('with more room there are more', middle.fits && middle.labels.length > 3 && !middle.labels.includes('Keys'), middle);
 	await page.close();
 }
 
@@ -279,10 +279,10 @@ async function look() {
 		await page.mouse.move(800, 300);
 		await page.mouse.move(810, 310);
 		await wait(200);
-		await page.click('.etlp [aria-label="Config and HUD"]');
+		await page.click('.etlp [aria-label=Settings]');
 		await wait(300);
 		await shot(`look-${label}`);
-		await page.evaluate((label) => [...document.querySelectorAll('.etlp-look button')].find((e) => e.textContent === label).click(), label);
+		await page.evaluate((label) => [...document.querySelectorAll('.etlp-settings button')].find((e) => e.textContent === label).click(), label);
 		await wait(200);
 		await page.waitForFunction(() => viewer.state().active, { timeout: 15000 });
 		await wait(700);

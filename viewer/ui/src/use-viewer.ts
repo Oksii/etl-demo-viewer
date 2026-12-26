@@ -52,10 +52,10 @@ export type ViewerSource = Pick<
 /** Where a recording begins, and on whom: the first player for null. Past the latest moment it is that one. */
 export type Start = { atMs: number; slot: number | null };
 
-/** What is kept between playback and the latest moment of a recording still being written: it comes in pieces. */
-const BEHIND_MS = 5_000;
+/** What is kept between playback and the latest moment of a recording still being written: it comes in pieces, and at times late. */
+const BEHIND_MS = 15_000;
 /** This close to the latest moment is live. */
-export const LIVE_MS = 15_000;
+export const LIVE_MS = 30_000;
 /** The last moment to jump to. */
 const lastMoment = (lengthMs: number, live: boolean) => Math.max(0, lengthMs - (live ? BEHIND_MS : 0));
 
@@ -146,6 +146,9 @@ export function useViewer(source: ViewerSource) {
 						running.seek(atMs);
 						return;
 					}
+				}
+				if (state.live && state.speed > 1 && state.length - state.time < BEHIND_MS) {
+					running.setSpeed(1); // it caught up
 				}
 				clock.set(state.time);
 				setStage((s) => (s.name === 'playing' ? s : { name: 'playing' }));

@@ -8,7 +8,7 @@ export function LiveButton({ live, clock }: { live: Live; clock: Clock }) {
 	return (
 		<button
 			type="button"
-			className="etlp-button etlp-select etlp-live"
+			className="etlp-button etlp-live"
 			aria-pressed={here}
 			onClick={() => {
 				if (!here) live.go();

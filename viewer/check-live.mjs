@@ -73,7 +73,7 @@ async function join() {
 	lives.set('join', live);
 	const { page, state, until, loaded, shot, words, atLive, press } = await open({ playlist: [item('join')] });
 	const first = await until((s) => s.active && s.time > 500_000);
-	check('joins late at the live moment', first && behind(first) < 12_000 && first.live === 1, [first?.time, first?.length]);
+	check('joins late at the live moment, with some in hand', first && behind(first) > 10_000 && behind(first) < 22_000 && first.live === 1, [first?.time, first?.length]);
 	console.log(`     there ${loaded + first.ms} ms after opening, ${Math.round(first.length / 60_000)} minutes in`);
 	await wait(1000);
 	check('says it is live', await atLive());
@@ -85,6 +85,8 @@ async function join() {
 	check('plays on as it grows', Math.abs(pace - 1) < 0.05 && to.length > from[1].length + 8000, [pace.toFixed(3), to.length - from[1].length]);
 
 	live.drop(true);
+	await wait(8000);
+	check('plays on through a short drop', !(await state()).waiting, behind(await state()));
 	const dry = await until((s) => s.waiting, 25_000);
 	await wait(1500);
 	const still = await state();
@@ -116,16 +118,18 @@ async function join() {
 	await wait(300);
 	const again = await until((s) => s.active);
 	await wait(1000);
-	check('the Live button returns', behind(again) < 12_000 && await atLive(), behind(again));
+	check('the Live button returns', behind(again) < 22_000 && await atLive(), behind(again));
 
 	const caughtUp = [];
-	for (const speed of [8, 16, 8]) { // it is not always the last picture that comes
-		await page.evaluate((speed) => viewer.setSpeed(speed), speed);
-		const caught = await until((s) => s.waiting, 5000);
-		const slowed = await until((s) => !s.waiting && s.time > caught?.time, 10_000);
-		caughtUp.push([caught?.length - caught?.time, slowed?.speed]);
+	for (const speed of [8, 16]) {
+		await page.evaluate(() => viewer.pause());
+		await wait(12_000);
+		await page.evaluate((speed) => { viewer.play(); viewer.setSpeed(speed); }, speed);
+		const caught = await until((s) => s.speed === 1, 10_000);
+		await wait(1000);
+		caughtUp.push([caught && behind(caught), (await state()).waiting]);
 	}
-	check('catches up at speed, and goes on at 1', caughtUp.every(([left, speed]) => Math.abs(left) < 3000 && speed === 1), caughtUp);
+	check('catches up at speed, and goes on at 1 without running out', caughtUp.every(([left, waiting]) => left > 8000 && left < 16_000 && !waiting), caughtUp);
 	await press('.etlp [aria-label="Picture in picture"]');
 	check('has the picture in picture button', await page.evaluate(() => window.moved === true));
 	await page.close();
@@ -143,8 +147,8 @@ async function maps() {
 	lives.set('two', second);
 	await page.evaluate((playlist) => player.setPlaylist(playlist, false), [item('one', 'First'), item('two', 'Second')]);
 	const next = await page.waitForFunction(() => told.at(-1)?.item === 1 && viewer.state().active, { timeout: 20_000 }).then(() => state(), () => null);
-	check('goes on with it by itself', next?.live === 1 && behind(next) < 15_000, next && [next.time, next.length]);
-	const over = await until((s) => s.ended, 45_000);
+	check('goes on with it by itself', next?.live === 1 && behind(next) < 22_000, next && [next.time, next.length]);
+	const over = await until((s) => s.ended, 60_000);
 	await wait(300);
 	check('says when the match is over', over && await words('.etlp-next') === 'The match is over' && !(await page.$('.etlp-live')), await words('.etlp-next'));
 	await shot('over');
@@ -164,7 +168,7 @@ async function rewound() {
 	check('stays in the map while the next is live', (await page.evaluate(() => told.at(-1).item)) === 0 && now.time > 28_000 && now.time < 45_000 && !(await atLive()), now.time);
 	await press('.etlp-live');
 	const there = await page.waitForFunction(() => told.at(-1)?.item === 1 && viewer.state().active, { timeout: 20_000 }).then(() => state(), () => null);
-	check('the Live button goes to the next map', there && behind(there) < 15_000 && there.live === 1, there && [there.time, there.length]);
+	check('the Live button goes to the next map', there && behind(there) < 22_000 && there.live === 1, there && [there.time, there.length]);
 	await page.close();
 }
 
