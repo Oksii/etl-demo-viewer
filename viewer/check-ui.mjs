@@ -22,7 +22,7 @@ const STYLES = `html, body { height: 100%; margin: 0 } #here { position: fixed; 
 	button { background: lime; padding: 40px; font-size: 40px; text-transform: uppercase } button:hover { background: lime }
 	input { width: 500px; border: 9px solid lime } p, h2, dl, dt, dd { margin: 50px; color: lime } img, canvas, svg { max-width: 50px }`;
 
-async function open(options, device) {
+async function open({ movable = false, ...options }, device) {
 	const page = await browser.newPage();
 	page.on('pageerror', (e) => check('no page error', false, String(e)));
 	if (device) {
@@ -32,7 +32,7 @@ async function open(options, device) {
 	await page.goto(`${base}no-such-page`); // only for the origin
 	await page.evaluate(() => localStorage.setItem('demo-viewer-license', 'accepted'));
 	await page.setContent(`<!DOCTYPE html><style>${STYLES}</style><div id="here"></div><button id="own">own</button>`);
-	await page.evaluate(async (base, given, options) => {
+	await page.evaluate(async (base, given, options, movable) => {
 		const { mountPlayer } = await import(`${base}player.js`);
 		window.told = [];
 		window.cards = new Set();
@@ -50,9 +50,10 @@ async function open(options, device) {
 				cards.add(element);
 				element.textContent = `card ${Math.round(ms)} ${wide}`;
 			},
+			...(movable && { onPictureInPicture: () => {} }),
 			...options,
 		});
-	}, base, given, options);
+	}, base, given, options, movable);
 	await page.waitForFunction(() => window.viewer?.state().active && document.querySelector('.etlp-bar'), { timeout: 60000 });
 	await wait(500);
 	return { page, shot };
@@ -168,6 +169,29 @@ async function phone(name, device) {
 	await wait(400);
 	await finger.end();
 	check(`${name}: flies up`, await height() - from > 20, await height() - from);
+	await page.close();
+}
+
+/** Put in a corner of the page, still with a mouse. */
+async function small() {
+	const { page, shot } = await open({ movable: true });
+	const bar = async (width) => {
+		await page.setViewport({ width, height: Math.round(width * 9 / 16) });
+		await wait(300);
+		await page.mouse.move(width / 2, 60);
+		await page.mouse.move(width / 2 + 10, 70);
+		await wait(300);
+		return page.evaluate(() => {
+			const seen = [...document.querySelectorAll('.etlp-bar .etlp-row > *')].filter((e) => e.offsetWidth > 0);
+			return { labels: seen.map((e) => e.getAttribute('aria-label')).filter(Boolean), fits: seen.every((e) => e.getBoundingClientRect().right <= innerWidth), desk: !!document.querySelector('.etlp-desk') };
+		});
+	};
+	const corner = await bar(440);
+	await shot('small');
+	check('small it keeps the few that matter', corner.fits && corner.desk && corner.labels.join() === 'Pause,Picture in picture,Full screen', corner);
+	const middle = await bar(840);
+	await shot('middle');
+	check('with more room there are more', middle.fits && middle.labels.length > 3 && !middle.labels.includes('Speed'), middle);
 	await page.close();
 }
 
@@ -287,7 +311,7 @@ async function look() {
 }
 
 const runs = [desk(), phone('upright', KnownDevices['iPhone 13']), phone('sideways', KnownDevices['iPhone 13 landscape'])];
-const ran = [...await Promise.allSettled(runs), ...await Promise.allSettled([list()]), ...await Promise.allSettled([look()])];
+const ran = [...await Promise.allSettled(runs), ...await Promise.allSettled([list()]), ...await Promise.allSettled([look(), small()])];
 for (const { status, reason } of ran) {
 	if (status === 'rejected') {
 		check('ran to the end', false, String(reason.stack));

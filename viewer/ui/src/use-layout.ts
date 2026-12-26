@@ -1,7 +1,11 @@
 import { useCallback, useSyncExternalStore } from 'react';
 
-/** Used with a finger, or with no more room than a phone has. */
-export const TOUCH_QUERY = '(pointer: coarse), (max-width: 767px)';
+/**
+ * Used with a finger, or with no more room than a phone has. A page that moves
+ * the player into a corner makes it that small for a mouse, too.
+ */
+export const touchQuery = (movable: boolean) =>
+	movable ? '(pointer: coarse)' : '(pointer: coarse), (max-width: 767px)';
 
 function useMediaQuery(query: string): boolean {
 	const subscribe = useCallback(
@@ -22,8 +26,8 @@ function useMediaQuery(query: string): boolean {
  */
 export type Layout = 'desk' | 'sideways' | 'upright';
 
-export function useLayout(): Layout {
-	const touch = useMediaQuery(TOUCH_QUERY);
+export function useLayout(movable: boolean): Layout {
+	const touch = useMediaQuery(touchQuery(movable));
 	const upright = useMediaQuery('(orientation: portrait)');
 	if (!touch) return 'desk';
 	return upright ? 'upright' : 'sideways';

@@ -53,7 +53,7 @@ export function Shell({
 	const bar = useRef<HTMLDivElement>(null);
 	const [popups, setPopups] = useState<HTMLElement | null>(null);
 	const { fullScreen, toggleFullScreen } = useFullScreen(root);
-	const layout = useLayout();
+	const layout = useLayout(Boolean(onPictureInPicture));
 	const touch = layout !== 'desk';
 	const upright = layout === 'upright';
 	const { awake, setAwake } = useAwake(root, bar, touch);

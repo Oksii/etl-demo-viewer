@@ -51,7 +51,7 @@ its own folder. It asks the page for nothing and calls no API: what it shows is 
 | `renderPreview(element, ms, wide)` | fills the card over the timeline for that moment. The element is the same every time. `wide` is for a phone, which has little height |
 | `onChange({ item, time, slot })` | every five seconds, and with every other player and map. The slot is `null` in the free camera |
 | `onReady(viewer)` | the viewer itself, once it plays |
-| `onPictureInPicture()` | with it there is a button for that beside full screen's, not on phones. The page moves the player |
+| `onPictureInPicture()` | with it there is a button for that beside full screen's, not on phones. The page moves the player. However small it makes it, a mouse keeps the bar for a mouse, with fewer controls the less room there is |
 
 | Recording | |
 | --- | --- |

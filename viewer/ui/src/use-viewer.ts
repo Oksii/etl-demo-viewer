@@ -11,7 +11,7 @@ import {
 } from './viewer.ts';
 import type { Bind } from './binds.ts';
 import { type Clock, createClock } from './clock.ts';
-import { TOUCH_QUERY } from './use-layout.ts';
+import { touchQuery } from './use-layout.ts';
 
 export type ViewerStage =
 	| { name: 'download'; loaded: number; total: number }
@@ -42,6 +42,8 @@ export type ViewerSource = Pick<
 	'recording' | 'live' | 'map' | 'config' | 'hud' | 'teams' | 'paksUrl' | 'mapsUrl' | 'onLog'
 > & {
 	binds: Bind[];
+	/** The page can make it small: that is no phone. */
+	movable: boolean;
 	/** The viewer, once it plays. */
 	onReady?: (viewer: Viewer) => void;
 	start: Start;
@@ -103,7 +105,7 @@ export function useViewer(source: ViewerSource) {
 	useEffect(() => {
 		const element = canvas.current;
 		if (!licensed || !element) return;
-		const { onReady, start: _, ...played } = initial.current.source;
+		const { onReady, movable, start: _, ...played } = initial.current.source;
 		let gone = false;
 		let frame = 0;
 
@@ -179,7 +181,7 @@ export function useViewer(source: ViewerSource) {
 			canvas: element,
 			licenseAccepted: true,
 			volume: initial.current.volume,
-			phone: window.matchMedia(TOUCH_QUERY).matches,
+			phone: window.matchMedia(touchQuery(movable)).matches,
 			onMap: setMap,
 			onLoading: (name, loaded, total) => {
 				// While jumping the map loads again.
