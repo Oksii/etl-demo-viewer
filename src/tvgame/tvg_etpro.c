@@ -523,6 +523,20 @@ static int ETPro_ShooterWeapon(int shooter)
 #define ETPRO_HIT_TEAMSHOT 132
 
 /**
+ * @brief ETPro's hit sound in ET: Legacy numbering
+ */
+static int ETPro_HitSound(int sound)
+{
+	switch (sound)
+	{
+	case ETPRO_HIT_HEADSHOT: return HIT_HEADSHOT;
+	case ETPRO_HIT_BODYSHOT: return HIT_BODYSHOT;
+	case ETPRO_HIT_TEAMSHOT: return HIT_TEAMSHOT;
+	default: return HIT_NONE;
+	}
+}
+
+/**
  * @brief ETPro moves a bullet's impact out of the standard fields (they're 0),
  * as it does the obituary's: the shooter is in eFlags and, if it hit a player,
  * the victim in apos.trTime and the hit sound in apos.trDuration (none on a
@@ -544,13 +558,7 @@ static int ETPro_BulletFields(entityState_t *s, qboolean flesh)
 			return HIT_NONE;
 		}
 		s->eventParm = s->apos.trTime;
-		switch (s->apos.trDuration)
-		{
-		case ETPRO_HIT_HEADSHOT: hit = HIT_HEADSHOT; break;
-		case ETPRO_HIT_BODYSHOT: hit = HIT_BODYSHOT; break;
-		case ETPRO_HIT_TEAMSHOT: hit = HIT_TEAMSHOT; break;
-		default: break;
-		}
+		hit          = ETPro_HitSound(s->apos.trDuration);
 	}
 	s->otherEntityNum = s->eFlags;
 	s->eFlags         = 0;
@@ -591,11 +599,26 @@ static void ETPro_TempEntity(entityState_t *s)
 		// vanilla: otherEntityNum = the MG42 entity, otherEntityNum2 = the gunner
 		{
 			int target = v == ETPRO_VAN_EV_MG42BULLET_HIT_FLESH ? s->eventParm : ENTITYNUM_WORLD;
+			int hit    = HIT_NONE;
 
+			// ETPro: time = the MG42 entity, time2 = the gunner, eFlags = who is hit
+			if (!s->otherEntityNum && !s->otherEntityNum2 && !s->eventParm && s->time2 >= 0 && s->time2 < MAX_CLIENTS
+			    && s->eFlags >= 0 && s->eFlags < MAX_CLIENTS)
+			{
+				s->otherEntityNum2 = s->time2;
+				if (v == ETPRO_VAN_EV_MG42BULLET_HIT_FLESH)
+				{
+					target = s->eFlags;
+					hit    = ETPro_HitSound(s->pos.trDuration);
+				}
+				s->time   = 0;
+				s->time2  = 0;
+				s->eFlags = 0;
+			}
 			s->otherEntityNum  = s->otherEntityNum2;
 			s->otherEntityNum2 = target;
 			s->weapon          = WP_MOBILE_MG42;
-			s->modelindex      = 0;
+			s->modelindex      = hit;
 			s->eventParm       = 0;
 			s->effect1Time     = 0;
 			s->eType           = ET_EVENTS + EV_BULLET;
