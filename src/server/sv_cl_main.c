@@ -1585,16 +1585,20 @@ static void SV_CL_PlaySnapshots(void)
 		}
 
 		step = svcl.serverTime - sv.time;
+		if (step < 0)
+		{
+			// an old snapshot that the server sent once more: the next one is
+			// back where the match was. A new map starts at 0
+			SV_CL_ReadDemoMessage();
+			continue;
+		}
 		if (step > sv.timeResidual)
 		{
 			return;
 		}
-		if (step > 0)
-		{
-			sv.timeResidual -= step;
-		}
+		sv.timeResidual -= step;
 
-		svs.time                 += MAX(0, step);
+		svs.time                 += step;
 		sv.time                   = svcl.serverTime;
 		svcls.lastRunFrameTime    = sv.time;
 		svcls.lastRunFrameSysTime = Sys_Milliseconds();
