@@ -129,20 +129,25 @@ export function useViewer(source: ViewerSource) {
 				if (begin.current) {
 					const { slot, change } = begin.current;
 					const atMs = Math.min(begin.current.atMs, lastMoment(state.length, Boolean(state.live)));
+					// Not for a recording that has only just begun: the map would load again.
+					const jumps = atMs > 0 && !(state.live && state.length < LIVE_MS);
+					let chosen = true;
 					// A player's own demo begins on that player.
 					if (state.wanted < 0 || change) {
 						const there = running.players().filter((p) => p.team !== 'spectator');
 						const first =
 							slot ??
 							there.find((p) => p.name === change?.like)?.slot ??
-							there.find((p) => p.team === 'axis')?.slot;
-						if (first === undefined) return;
-						running.follow(first);
+							there.find((p) => p.team === 'axis')?.slot ??
+							(jumps ? undefined : there[0]?.slot);
+						if (first !== undefined) running.follow(first);
+						else if (jumps) chosen = false;
+						else return;
 					}
-					begin.current = null;
+					// A long warmup can begin with everybody a spectator: then it is chosen after the jump.
+					begin.current = chosen ? null : { ...begin.current, atMs: 0 };
 					setPlayback((p) => ({ ...p, ended: false, lengthMs: state.length }));
-					// Not for a recording that has only just begun: the map would load again.
-					if (atMs > 0 && !(state.live && state.length < LIVE_MS)) {
+					if (jumps) {
 						clock.set(atMs);
 						setStage({ name: 'jump', toMs: atMs });
 						running.seek(atMs);
