@@ -447,7 +447,7 @@ static void SV_CL_SaveDemoPoint(void)
 static void SV_CL_FindLastTime(void)
 {
 	static byte data[MAX_MSGLEN];
-	int         offsets[16];
+	int         offsets[512]; // the last snapshot can be well before the end, if the next map was loading
 	int         header[2];
 	int         count = 0, i, time = 0;
 	int         start = FS_FTell(svclc.demo.file);
