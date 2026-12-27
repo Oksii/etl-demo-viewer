@@ -26,7 +26,12 @@ export async function load(keys) {
 	if (!db) {
 		return keys.map(() => undefined);
 	}
-	const store = db.transaction('files').objectStore('files');
+	let store;
+	try {
+		store = db.transaction('files').objectStore('files');
+	} catch { // the browser closed it: its data was cleared, or the disk is full
+		return keys.map(() => undefined);
+	}
 	return Promise.all(keys.map((key) => new Promise((resolve) => {
 		const request = store.get(key);
 		request.onsuccess = () => resolve(request.result);
@@ -41,7 +46,13 @@ export async function save(entries) {
 		return;
 	}
 	await new Promise((resolve) => {
-		const transaction = db.transaction('files', 'readwrite');
+		let transaction;
+		try {
+			transaction = db.transaction('files', 'readwrite');
+		} catch {
+			resolve();
+			return;
+		}
 		const store = transaction.objectStore('files');
 		for (const [key, value] of entries) {
 			store.put(value, key);
