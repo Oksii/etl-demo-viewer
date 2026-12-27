@@ -23,12 +23,6 @@ const START = 256 * 1024;
 // the free 2003 release and its last patch: these never change
 const PAK0_SIZE = 228138631;
 const PAK0_MAPS = ['battery', 'fueldump', 'goldrush', 'oasis', 'radar', 'railgun'];
-/**
- * Maps that leave out textures of theirs, and another map's pak that has them.
- * Players rarely notice: they have that one too. Not worth it for a big pak:
- * etl_frostbite's drums and etl_adlernest's trim would take 24 MB or more.
- */
-const FILLED_BY = { decay_sw: 'bremen_b3' };
 /** Half the textures' size: phones close a page that takes too much memory. */
 const PHONE_CONFIG = 'set r_picmip 1\nset r_ext_texture_filter_anisotropic 2\n';
 /** As many pixels as 1080p has: a phone's screen has more than it can draw or anyone sees. */
@@ -202,14 +196,17 @@ export async function createViewer({
 		const mapPaks = async ({ map, paks }) => {
 			const all = paks.split(' ');
 			const names = all[0] ? all.filter((name) => /^etmain\/[\w.+-]+$/.test(name) && !/\/pak[012]$/.test(name)).map((name) => name.slice(7)) : [map];
-			const get = (name, as = name) => pak(`${mapsUrl}${name}.pk3`, 'map', false).then((bytes) => [`etmain/${as}.pk3`, bytes]);
-			const filler = FILLED_BY[map] && get(FILLED_BY[map], '0_filler').catch(() => null); // by that name every other pak goes before it
-			const found = await Promise.allSettled(names.map((name) => get(name)));
+			const found = await Promise.allSettled(names.map((name) => pak(`${mapsUrl}${name}.pk3`, 'map', false).then((bytes) => [`etmain/${name}.pk3`, bytes])));
 			if (names.length && !found.some((f) => f.value) && !PAK0_MAPS.includes(map)) {
 				throw found[0].reason;
 			}
 			// one that is missing may be some server's extra
-			return [...found.flatMap((f) => (f.value ? [f.value] : [])), await filler].filter(Boolean);
+			return found.flatMap((f) => (f.value ? [f.value] : []));
+		};
+		/** What the map takes from other maps' paks, where it does (filler/). By that name every other pak goes before it. */
+		const filler = async ({ map }) => {
+			const maps = await list('filler/index');
+			return maps?.includes(map.toLowerCase()) ? [['etmain/0_filler.pk3', await own(download, 'filler/filler.pk3')]] : [];
 		};
 		/** A better picture of the map for the radar, where there is one. */
 		const levelshots = async ({ map }) => {
@@ -218,7 +215,7 @@ export async function createViewer({
 		};
 		return {
 			about,
-			paks: Promise.all([about.then(mapPaks), about.then(levelshots)]).then((all) => all.flat()),
+			paks: Promise.all([about.then(mapPaks), about.then(filler), about.then(levelshots)]).then((all) => all.flat()),
 			demo: bytes,
 		};
 	};

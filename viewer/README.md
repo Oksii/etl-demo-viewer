@@ -187,11 +187,22 @@ of `config`, and the history that the up arrow brings back. The volume is the pa
 blocks a map needs, `maps/common.json` those of a map without a list; blocks missing from it are
 read when the engine asks, which holds the picture. To make a list, play the map through with
 several players and take `viewer.debug.pak0.used()`. Everything but the recording is kept in
-IndexedDB. The paks are served as they were released, never changed or repacked: the licence
+IndexedDB. The game's paks are served as they were released, never changed or repacked: the licence
 asks for that.
 
-A few maps leave out textures that players have from other maps. For those the viewer loads one
-of these too, below everything else (`FILLED_BY` in `viewer.js`).
+## Filler
+
+Some maps use textures, models and sounds that are only in another map's pak. Players had those
+maps too, the viewer loads the map's own. So `filler/filler.py <folder> <config>` makes one pak of
+just what is missing, `filler/filler.pk3`, and a list of the maps that need it, `filler/index.json`.
+The viewer loads it for those maps, below everything else. It has files from maps' paks and none of
+the game's; `filler.txt` in it says which pak each is from.
+
+`filler/config.yml` says what it is made from: `base_url`, where the paks are; `maps`, those to
+check and to take from; and `rewrites`, for what a map asks for by a wrong name. The image is built
+with it. For another, give the build `--build-arg FILLER_CONFIG=<file or URL>`, or the workflow a
+repository variable `FILLER_CONFIG`; an empty build argument leaves the pak out. The build
+downloads only the parts of the paks it reads. Without Docker it needs PyYAML.
 
 ## Command maps
 
