@@ -228,6 +228,12 @@ static void ETPro_InitValidEvents(void)
 
 #define ETPRO_EVENT_OK(e) ((e) == 0 || ((e) > 0 && (e) < EV_MAX_EVENTS && etpro_validEvent[(e)]))
 
+/**
+ * @brief The trajectory types BG_EvaluateTrajectory has a case for: any other
+ * is a CG_Error, which ends playback. TR_LINEAR_STOP_BACK is in the enum only.
+ */
+#define ETPRO_TRTYPE_OK(t) ((t) >= TR_STATIONARY && (t) <= TR_LINEAR_PATH && (t) != TR_LINEAR_STOP_BACK)
+
 static void ETPro_StrictEntity(const entityState_t *s)
 {
 	int i;
@@ -236,8 +242,8 @@ static void ETPro_StrictEntity(const entityState_t *s)
 	{
 		return;
 	}
-	ETPRO_STRICT(s->pos.trType >= TR_STATIONARY && s->pos.trType <= TR_LINEAR_PATH, "pos.trType", s->pos.trType);
-	ETPRO_STRICT(s->apos.trType >= TR_STATIONARY && s->apos.trType <= TR_LINEAR_PATH, "apos.trType", s->apos.trType);
+	ETPRO_STRICT(ETPRO_TRTYPE_OK(s->pos.trType), "pos.trType", s->pos.trType);
+	ETPRO_STRICT(ETPRO_TRTYPE_OK(s->apos.trType), "apos.trType", s->apos.trType);
 	if (s->eType >= ET_EVENTS)
 	{
 		int ev = s->eType - ET_EVENTS;
@@ -561,17 +567,11 @@ static void ETPro_TempEntity(entityState_t *s)
 	int ev, parm;
 
 	// ET: Legacy's cgame evaluates every temp event's pos trajectory to place
-	// it (an unknown trType is a CG_Error); ETPro leaves other data in it on
-	// some events (seen on its MG42 bullet hits). A temp event's position is
-	// just pos.trBase.
-	if (s->pos.trType < TR_STATIONARY || s->pos.trType > TR_LINEAR_PATH)
-	{
-		s->pos.trType = TR_STATIONARY;
-	}
-	if (s->apos.trType < TR_STATIONARY || s->apos.trType > TR_LINEAR_PATH)
-	{
-		s->apos.trType = TR_STATIONARY;
-	}
+	// it. A temp event's position is just pos.trBase, but on its MG42 bullet
+	// hits ETPro has a number from 0 to 255 in trType: some are no type at all
+	// (a CG_Error), others are one that would move the event.
+	s->pos.trType  = TR_STATIONARY;
+	s->apos.trType = TR_STATIONARY;
 
 	switch (v)
 	{
@@ -915,12 +915,12 @@ static void ETPro_TranslateEntityState(entityState_t *s)
 		return;
 	}
 	// an unknown trajectory type is a CG_Error in BG_EvaluateTrajectory
-	if (s->pos.trType < TR_STATIONARY || s->pos.trType > TR_LINEAR_PATH)
+	if (!ETPRO_TRTYPE_OK(s->pos.trType))
 	{
 		ETPro_DebugEntity(s, "pos.trType");
 		s->pos.trType = TR_STATIONARY;
 	}
-	if (s->apos.trType < TR_STATIONARY || s->apos.trType > TR_LINEAR_PATH)
+	if (!ETPRO_TRTYPE_OK(s->apos.trType))
 	{
 		ETPro_DebugEntity(s, "apos.trType");
 		s->apos.trType = TR_STATIONARY;
@@ -2726,7 +2726,7 @@ void ETPro_RunFrame(void)
 				continue;
 			}
 			if (tvg_etproDebug.integer && tvg_etproStrict.integer && ent->s.eType >= ETPRO_VAN_ET_EVENTS
-			    && (ent->s.pos.trType < TR_STATIONARY || ent->s.pos.trType > TR_LINEAR_PATH))
+			    && !ETPRO_TRTYPE_OK(ent->s.pos.trType))
 			{
 				static int n;
 
