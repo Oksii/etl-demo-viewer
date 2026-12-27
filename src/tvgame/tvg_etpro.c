@@ -1047,12 +1047,14 @@ static void ETPro_Obituary(const entityState_t *s, int mod)
 		return;
 	}
 	// a temp event stays in the snapshots for EVENT_VALID_MSEC and is seen
-	// (re-parsed, untranslated) every frame: count each once
+	// (re-parsed, untranslated) every frame: count each once. A recorder that
+	// lost packets keeps some for much longer, also across a gap in the snapshots
 	key = victim | (attacker << 10) | (mod << 20);
 	n   = s->number;
 	if (n >= 0 && n < MAX_GENTITIES)
 	{
-		qboolean seen = etpro_obitKey[n] == key && level.time - etpro_obitTime[n] <= 1000;
+		qboolean seen = etpro_obitKey[n] == key
+		                && (level.time - etpro_obitTime[n] <= 1000 || etpro_obitTime[n] >= level.previousTime);
 
 		etpro_obitKey[n]  = key;
 		etpro_obitTime[n] = level.time;
