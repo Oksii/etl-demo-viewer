@@ -14,7 +14,7 @@ import zipfile
 build, out = sys.argv[1:3]
 version = sys.argv[3] if len(sys.argv) > 3 else "dev"
 here = os.path.dirname(os.path.abspath(__file__))
-SKIP = {"ui"} | ({"index.html", "page.js"} if version != "dev" else set())
+SKIP = {"ui", "filler"} | ({"index.html", "page.js"} if version != "dev" else set())
 
 shutil.copytree(here, out, dirs_exist_ok=True, ignore=lambda folder, names: [n for n in names if n.startswith("Dockerfile") or n.endswith((".py", ".md", ".mjs")) or n in SKIP])
 shutil.copytree(f"{here}/ui/dist", out, dirs_exist_ok=True)
