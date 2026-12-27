@@ -1448,15 +1448,20 @@ static qboolean ETPro_HasKey(const char *info, const char *key)
 	Com_sprintf(pattern, sizeof(pattern), "\\%s\\", key);
 	len = strlen(pattern);
 	// keys sit at even positions: walk key/value pairs
-	for (p = info; p && *p == '\\'; )
+	for (p = info; p && *p; )
 	{
 		const char *val, *next;
 
-		if (!Q_strncmp(p, pattern, len))
+		// players' info has no backslash before its first key
+		if (*p == '\\')
+		{
+			p++;
+		}
+		if (!Q_strncmp(p, pattern + 1, len - 1))
 		{
 			return qtrue;
 		}
-		val  = strchr(p + 1, '\\');
+		val  = strchr(p, '\\');
 		next = val ? strchr(val + 1, '\\') : NULL;
 		p    = next;
 	}
