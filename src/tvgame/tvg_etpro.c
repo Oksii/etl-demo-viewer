@@ -675,7 +675,12 @@ static void ETPro_EntityEvents(entityState_t *s)
 			// vanilla gibs the ring's owner; ET: Legacy draws the gib on
 			// otherEntityNum and uses weapon as a "heavy" flag
 			s->otherEntityNum = s->number;
-			s->weapon         = 0;
+			// the event stays in the ring until four others came, long after
+			// the respawn: a living player keeps the weapon
+			if (s->eFlags & EF_DEAD)
+			{
+				s->weapon = 0;
+			}
 		}
 		else if (ev == ETPRO_VAN_EV_OBITUARY)
 		{
