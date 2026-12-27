@@ -18,7 +18,8 @@ export type ViewerStage =
 	| { name: 'map' }
 	| { name: 'jump'; toMs: number }
 	| { name: 'playing' }
-	| { name: 'failed'; reason: ViewerErrorReason };
+	/** `atMs` is where in the recording it stopped, if it was playing. */
+	| { name: 'failed'; reason: ViewerErrorReason; atMs?: number };
 
 export type Playback = {
 	playing: boolean;
@@ -113,7 +114,8 @@ export function useViewer(source: ViewerSource) {
 			if (gone) return;
 			console.error(error);
 			cancelAnimationFrame(frame);
-			setStage({ name: 'failed', reason: viewerErrorReason(error) });
+			const atMs = begin.current || leaving.current ? undefined : clock.now();
+			setStage({ name: 'failed', reason: viewerErrorReason(error), atMs });
 		};
 
 		const watch = (running: Viewer) => {

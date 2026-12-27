@@ -37,7 +37,11 @@ export function StageCover({
 		case 'failed':
 			return (
 				<Cover image={image}>
-					<p role="alert">{FAILED[stage.reason]}</p>
+					<p role="alert">
+						{stage.reason === 'engine' && stage.atMs !== undefined
+							? `The game stopped at ${formatMmss(stage.atMs)} on ${map}. Reload the page to start it again.`
+							: FAILED[stage.reason]}
+					</p>
 				</Cover>
 			);
 		case 'map':
