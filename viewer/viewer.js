@@ -20,6 +20,8 @@ const PAKS = 'https://dl.etl.lol/game/et/etmain/';
 const MAPS = 'https://dl.etl.lol/maps/et/etmain/';
 /** Enough of a recording for its first message, which names the map and the paks. */
 const START = 256 * 1024;
+/** A module with one SIMD instruction, which the engine is full of: not in Safari before 16.4. */
+const SIMD = Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11);
 // the free 2003 release and its last patch: these never change
 const PAK0_SIZE = 228138631;
 const PAK0_MAPS = ['battery', 'fueldump', 'goldrush', 'oasis', 'radar', 'railgun'];
@@ -34,7 +36,7 @@ const HUDS = '/home/legacy/profiles/viewer/huds';
 const cvarsIn = (config) => new Set([...config.matchAll(/^\s*set[asu]?\s+(\w+)/gim)].map(([, name]) => name.toLowerCase()));
 
 export class ViewerError extends Error {
-	/** @param {'license'|'webgl'|'recording'|'format'|'mod'|'map'|'files'|'engine'} reason */
+	/** @param {'license'|'webgl'|'browser'|'recording'|'format'|'mod'|'map'|'files'|'engine'} reason */
 	constructor(reason, message) {
 		super(message);
 		this.reason = reason;
@@ -138,6 +140,9 @@ export async function createViewer({
 	if (!document.createElement('canvas').getContext('webgl2')) {
 		throw new ViewerError('webgl', 'This browser has no WebGL 2.');
 	}
+	if (!WebAssembly.validate(SIMD)) {
+		throw new ViewerError('browser', 'This browser cannot run WebAssembly with SIMD.');
+	}
 
 	const ofPlayer = isPlayersDemo(recording);
 	const feeds = new Set(); // of recordings still being written
@@ -152,7 +157,8 @@ export async function createViewer({
 	const blocks = async ({ map }) => (await list(`maps/${map}`)) ?? (await list('maps/common')) ?? [];
 	/** Begins to download a recording, its map's paks and a better radar picture. */
 	const gather = ({ recording, live = false, map = '' }, { download, pak }, onMap) => {
-		const start = Promise.withResolvers();
+		const start = {}; // Promise.withResolvers is not in Safari before 17.4
+		start.promise = new Promise((resolve, reject) => Object.assign(start, { resolve, reject }));
 		start.promise.catch(() => {});
 		const bytes = (async () => {
 			if (live) {
