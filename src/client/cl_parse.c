@@ -777,6 +777,10 @@ void CL_ParseGamestate(msg_t *msg)
 
 	// a gamestate always marks a server command sequence
 	clc.serverCommandSequence = MSG_ReadLong(msg);
+#ifdef __EMSCRIPTEN__
+	// what was sent before a jump belongs to another moment of the recording
+	clc.lastExecutedServerCommand = clc.serverCommandSequence;
+#endif
 
 	// parse all the configstrings and baselines
 	cl.gameState.dataCount = 1; // leave a 0 at the beginning for uninitialized configstrings
