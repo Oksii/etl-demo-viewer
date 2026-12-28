@@ -154,7 +154,7 @@ export async function createViewer({
 	const own = (download, file) => download(new URL(file, import.meta.url).href, 'engine');
 	const list = async (name) => (await fetch(new URL(`${name}.json`, import.meta.url)).catch(() => null))?.json().catch(() => null);
 	/** The blocks of pak0 a map needs. */
-	const blocks = async ({ map }) => (await list(`maps/${map}`)) ?? (await list('maps/common')) ?? [];
+	const blocks = async ({ map }) => (await list(`maps/${map.toLowerCase()}`)) ?? (await list('maps/common')) ?? [];
 	/** Begins to download a recording, its map's paks and a better radar picture. */
 	const gather = ({ recording, live = false, map = '' }, { download, pak }, onMap) => {
 		const start = {}; // Promise.withResolvers is not in Safari before 17.4
@@ -217,7 +217,8 @@ export async function createViewer({
 		/** A better picture of the map for the radar, where there is one. */
 		const levelshots = async ({ map }) => {
 			const maps = await list('levelshots/index');
-			return maps?.includes(map) ? [['etmain/zzz_levelshots.pk3', await own(download, `levelshots/${map}.pk3`)]] : [];
+			const name = map.toLowerCase(); // servers write it as they like
+			return maps?.includes(name) ? [['etmain/zzz_levelshots.pk3', await own(download, `levelshots/${name}.pk3`)]] : [];
 		};
 		return {
 			about,
