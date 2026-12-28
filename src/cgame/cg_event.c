@@ -231,8 +231,8 @@ static void CG_Obituary(entityState_t *ent)
 	weapon_t           weapon    = (weapon_t)ent->weapon;
 	const char         *message  = NULL;
 	const char         *message2 = NULL;
-	char               targetName[MAX_NAME_LENGTH];
-	char               attackerName[MAX_NAME_LENGTH];
+	char               targetName[MAX_NAME_LENGTH + 4]; // with a color before and after it
+	char               attackerName[MAX_NAME_LENGTH + 4];
 	clientInfo_t       *ci, *ca; // ca = attacker
 	int                i;
 
@@ -344,12 +344,12 @@ static void CG_Obituary(entityState_t *ent)
 		message  = NULL;
 		message2 = NULL;
 
-		Q_strncpyz(targetName, ci->name, sizeof(targetName) - 2);
+		Q_strncpyz(targetName, ci->name, MAX_NAME_LENGTH);
 		if (pmComp->style & POPUP_FORCE_COLORS)
 		{
 			CG_ColorObituaryEntName(ci, pmComp->colorMain, targetName, ca && ca != ci && ca->team == ci->team);
 		}
-		Q_strcat(targetName, MAX_NAME_LENGTH, S_COLOR_WHITE);
+		Q_strcat(targetName, sizeof(targetName), S_COLOR_WHITE);
 
 		// check for single client messages
 		if (!ca)
@@ -401,12 +401,12 @@ static void CG_Obituary(entityState_t *ent)
 
 			if (message)
 			{
-				Q_strncpyz(attackerName, ca->name, sizeof(attackerName) - 2);
+				Q_strncpyz(attackerName, ca->name, MAX_NAME_LENGTH);
 				if (pmComp->style & POPUP_FORCE_COLORS)
 				{
 					CG_ColorObituaryEntName(ca, pmComp->colorMain, attackerName, ca && ca->team == ci->team);
 				}
-				Q_strcat(attackerName, MAX_NAME_LENGTH, S_COLOR_WHITE);
+				Q_strcat(attackerName, sizeof(attackerName), S_COLOR_WHITE);
 
 				if (pmComp->style & POPUP_WEAPON_ICON)
 				{
