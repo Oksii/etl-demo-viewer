@@ -787,6 +787,13 @@ void SV_CL_ParseSnapshot(msg_t *msg)
 
 	newSnap.messageNum = svclc.serverMessageSequence;
 
+	if (svcl.snap.valid && newSnap.serverTime < svcl.snap.serverTime)
+	{
+		// an old snapshot that the server sent once more: it leaves out players
+		// that the next ones build on
+		Com_Memcpy(newSnap.playerstates, svcl.snap.playerstates, sizeof(newSnap.playerstates));
+	}
+
 	deltaNum = MSG_ReadByte(msg);
 	if (!deltaNum)
 	{
