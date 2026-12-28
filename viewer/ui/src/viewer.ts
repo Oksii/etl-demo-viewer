@@ -63,7 +63,8 @@ export type Viewer = {
 	close: () => void;
 };
 
-export type ViewerErrorReason = 'license' | 'webgl' | 'recording' | 'format' | 'mod' | 'map' | 'files' | 'engine';
+export type ViewerErrorReason =
+	'license' | 'webgl' | 'browser' | 'recording' | 'format' | 'mod' | 'map' | 'files' | 'engine';
 
 export type ViewerOptions = {
 	canvas: HTMLCanvasElement;

@@ -6,6 +6,7 @@ import { LICENSE_URL, type ViewerErrorReason } from './viewer.ts';
 const FAILED: Record<ViewerErrorReason, string> = {
 	license: 'The game files need their licence accepted first.',
 	webgl: "This browser can't draw the game: it has no WebGL 2, or it is switched off.",
+	browser: 'This browser is too old to run the game. Update it, or use another one.',
 	recording: 'The recording could not be downloaded. It may have been deleted.',
 	format: 'This file is no recording or demo of the game, or it is damaged.',
 	mod: "This demo was not recorded with ET: Legacy's own mod, and only that one can be played here.",

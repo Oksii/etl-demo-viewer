@@ -140,7 +140,7 @@ const viewer = await createViewer({ canvas, recording: '/demo.tv_84', map: 'supp
 | `phone` | `true` to take less memory, with smaller textures and no more pixels than 1080p has |
 | `onLog(line)` | the game's console output |
 
-It rejects with a `ViewerError`, whose `reason` is `license`, `webgl`, `recording`,
+It rejects with a `ViewerError`, whose `reason` is `license`, `webgl`, `browser` (too old), `recording`,
 `format` (no recording or demo of the game), `mod` (a player's demo of another mod), `map`, `files` or `engine`.
 
 | Viewer | |

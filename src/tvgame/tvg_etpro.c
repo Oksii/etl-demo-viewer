@@ -655,6 +655,11 @@ static void ETPro_TempEntity(entityState_t *s)
 	s->eventParm = parm;
 	if (v == ETPRO_VAN_EV_OBITUARY)
 	{
+		// ETPro names no cause when a player changes sides, which is no death
+		if (parm == MOD_UNKNOWN && s->otherEntityNum == s->otherEntityNum2)
+		{
+			parm = s->eventParm = MOD_SWITCHTEAM;
+		}
 		ETPro_Obituary(s, parm);
 	}
 
@@ -1068,7 +1073,7 @@ static void ETPro_Obituary(const entityState_t *s, int mod)
 		G_Printf("etpro-debug: obituary ent %d victim %d attacker %d mod %d\n", n, victim, attacker, mod);
 	}
 	// warmup kills don't count
-	if (level.gamestate != GS_PLAYING || level.intermission)
+	if (level.gamestate != GS_PLAYING || level.intermission || mod == MOD_SWITCHTEAM)
 	{
 		return;
 	}

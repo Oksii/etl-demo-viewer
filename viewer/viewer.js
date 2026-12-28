@@ -20,6 +20,8 @@ const PAKS = 'https://dl.etl.lol/game/et/etmain/';
 const MAPS = 'https://dl.etl.lol/maps/et/etmain/';
 /** Enough of a recording for its first message, which names the map and the paks. */
 const START = 256 * 1024;
+/** A module with one SIMD instruction, which the engine is full of: not in Safari before 16.4. */
+const SIMD = Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11);
 // the free 2003 release and its last patch: these never change
 const PAK0_SIZE = 228138631;
 const PAK0_MAPS = ['battery', 'fueldump', 'goldrush', 'oasis', 'radar', 'railgun'];
@@ -34,7 +36,7 @@ const HUDS = '/home/legacy/profiles/viewer/huds';
 const cvarsIn = (config) => new Set([...config.matchAll(/^\s*set[asu]?\s+(\w+)/gim)].map(([, name]) => name.toLowerCase()));
 
 export class ViewerError extends Error {
-	/** @param {'license'|'webgl'|'recording'|'format'|'mod'|'map'|'files'|'engine'} reason */
+	/** @param {'license'|'webgl'|'browser'|'recording'|'format'|'mod'|'map'|'files'|'engine'} reason */
 	constructor(reason, message) {
 		super(message);
 		this.reason = reason;
@@ -138,6 +140,9 @@ export async function createViewer({
 	if (!document.createElement('canvas').getContext('webgl2')) {
 		throw new ViewerError('webgl', 'This browser has no WebGL 2.');
 	}
+	if (!WebAssembly.validate(SIMD)) {
+		throw new ViewerError('browser', 'This browser cannot run WebAssembly with SIMD.');
+	}
 
 	const ofPlayer = isPlayersDemo(recording);
 	const feeds = new Set(); // of recordings still being written
@@ -149,10 +154,11 @@ export async function createViewer({
 	const own = (download, file) => download(new URL(file, import.meta.url).href, 'engine');
 	const list = async (name) => (await fetch(new URL(`${name}.json`, import.meta.url)).catch(() => null))?.json().catch(() => null);
 	/** The blocks of pak0 a map needs. */
-	const blocks = async ({ map }) => (await list(`maps/${map}`)) ?? (await list('maps/common')) ?? [];
+	const blocks = async ({ map }) => (await list(`maps/${map.toLowerCase()}`)) ?? (await list('maps/common')) ?? [];
 	/** Begins to download a recording, its map's paks and a better radar picture. */
 	const gather = ({ recording, live = false, map = '' }, { download, pak }, onMap) => {
-		const start = Promise.withResolvers();
+		const start = {}; // Promise.withResolvers is not in Safari before 17.4
+		start.promise = new Promise((resolve, reject) => Object.assign(start, { resolve, reject }));
 		start.promise.catch(() => {});
 		const bytes = (async () => {
 			if (live) {
@@ -211,7 +217,8 @@ export async function createViewer({
 		/** A better picture of the map for the radar, where there is one. */
 		const levelshots = async ({ map }) => {
 			const maps = await list('levelshots/index');
-			return maps?.includes(map) ? [['etmain/zzz_levelshots.pk3', await own(download, `levelshots/${map}.pk3`)]] : [];
+			const name = map.toLowerCase(); // servers write it as they like
+			return maps?.includes(name) ? [['etmain/zzz_levelshots.pk3', await own(download, `levelshots/${name}.pk3`)]] : [];
 		};
 		return {
 			about,
@@ -350,6 +357,14 @@ export async function createViewer({
 			setTimeout(() => onError(new ViewerError(/CM_LoadMap: Couldn't load/.test(reason) ? 'map' : 'engine', reason.replace(/\^./g, '').trim() || 'Playback stopped.')), 0);
 		}
 	};
+	// what ends the engine without a word of its own: a trap, a part of pak0 that can't be read, the graphics taken away
+	const stops = new AbortController();
+	addEventListener('error', ({ error }) => {
+		if (error instanceof WebAssembly.RuntimeError || /engine\/etl\.(js|wasm)/.test(error?.stack)) {
+			Module.etjsOnLeave(error.message);
+		}
+	}, { signal: stops.signal });
+	canvas.addEventListener('webglcontextlost', () => Module.etjsOnLeave('The browser took the graphics away.'), { signal: stops.signal });
 	onLoading('map', ...downloads.stop());
 	await painted();
 	Module._Sys_EmscriptenPageInput();
@@ -624,6 +639,7 @@ export async function createViewer({
 		debug: { command, alive: (slot) => Boolean(Module._Viewer_Alive(slot)), stats: () => JSON.parse(Module.UTF8ToString(Module._Sys_EmscriptenStats())), pak0 },
 		close() {
 			closed = true;
+			stops.abort();
 			stopFeeds();
 			clearInterval(naming);
 			memory.pause(FS);
