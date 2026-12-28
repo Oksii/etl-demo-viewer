@@ -2329,7 +2329,7 @@ void CG_EntityEvent(centity_t *cent, vec3_t position)
 			// cannot find mounted entity, use player one
 			if (!ent)
 			{
-				ent = cent;
+				ent = &cg_entities[es->number];
 			}
 
 			if ((es->eFlags & EF_MOUNTEDTANK) && IS_MOUNTED_TANK_BROWNING(es->number))
