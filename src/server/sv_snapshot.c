@@ -1254,7 +1254,8 @@ void SV_SendClientMessages(void)
 			continue;
 		}
 
-		if (svs.time - c->lastSnapshotTime < c->snapshotMsec * com_timescale->value)
+		// events stay for EVENT_VALID_MSEC (300): at speed, snapshots further apart than that miss some
+		if (svs.time - c->lastSnapshotTime < c->snapshotMsec * MIN(com_timescale->value, 2.f))
 		{
 			continue;       // It's not time yet
 		}
