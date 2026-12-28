@@ -60,6 +60,8 @@ export const LIVE_MS = 30_000;
 /** The last moment to jump to. */
 const lastMoment = (lengthMs: number, live: boolean) => Math.max(0, lengthMs - (live ? BEHIND_MS : 0));
 
+/** How long a recording without players waits for one before it plays all the same: a leftover of the map may have none at all. */
+const NOBODY_MS = 3000;
 /** What a phone draws when asked to stay cool. */
 const CAPPED_FPS = 30;
 
@@ -98,7 +100,9 @@ export function useViewer(source: ViewerSource) {
 	const [prompting, setPrompting] = useState(false);
 	const viewer = useRef<Viewer>(null);
 	/** Where the recording that comes up begins, until it did. `like` is who was followed in the one before. */
-	const begin = useRef<(Start & { change?: { like: string | undefined } }) | null>(source.start);
+	const begin = useRef<(Start & { change?: { like: string | undefined }; nobodySince?: number }) | null>(
+		source.start,
+	);
 	/** Another recording comes, and this one has nothing more to say. */
 	const leaving = useRef(false);
 	const initial = useRef({ source, volume, capped });
@@ -142,7 +146,11 @@ export function useViewer(source: ViewerSource) {
 							(jumps ? undefined : there[0]?.slot);
 						if (first !== undefined) running.follow(first);
 						else if (jumps) chosen = false;
-						else return;
+						else {
+							const { nobodySince = performance.now() } = begin.current;
+							begin.current = { ...begin.current, nobodySince };
+							if (performance.now() - nobodySince < NOBODY_MS) return;
+						}
 					}
 					// A long warmup can begin with everybody a spectator: then it is chosen after the jump.
 					begin.current = chosen ? null : { ...begin.current, atMs: 0 };
