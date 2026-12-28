@@ -68,13 +68,21 @@ export async function openPak(url, size, blocks, onBytes, onSize) {
 		let bytes = have.get(block);
 		if (!bytes) {
 			const start = block * BLOCK;
-			const request = new XMLHttpRequest();
-			request.open('GET', url, false);
-			request.setRequestHeader('Range', `bytes=${start}-${start + lengthOf(block) - 1}`);
-			request.overrideMimeType('text/plain; charset=x-user-defined'); // the only way to bytes without waiting
-			request.send();
-			if (request.status !== 206) {
-				throw new Error(`${url}: HTTP ${request.status}`);
+			const get = () => {
+				const request = new XMLHttpRequest();
+				request.open('GET', url, false);
+				request.setRequestHeader('Range', `bytes=${start}-${start + lengthOf(block) - 1}`);
+				request.overrideMimeType('text/plain; charset=x-user-defined'); // the only way to bytes without waiting
+				try {
+					request.send();
+				} catch {
+					return null; // no answer
+				}
+				return request.status === 206 ? request : null;
+			};
+			const request = get() ?? get() ?? get(); // the engine can't go on without it
+			if (!request) {
+				throw new Error(`${url}: no answer for block ${block}`);
 			}
 			bytes = Uint8Array.from(request.responseText, (c) => c.charCodeAt(0) & 255);
 			missed.push(block);

@@ -350,6 +350,14 @@ export async function createViewer({
 			setTimeout(() => onError(new ViewerError(/CM_LoadMap: Couldn't load/.test(reason) ? 'map' : 'engine', reason.replace(/\^./g, '').trim() || 'Playback stopped.')), 0);
 		}
 	};
+	// what ends the engine without a word of its own: a trap, a part of pak0 that can't be read, the graphics taken away
+	const stops = new AbortController();
+	addEventListener('error', ({ error }) => {
+		if (error instanceof WebAssembly.RuntimeError || /engine\/etl\.(js|wasm)/.test(error?.stack)) {
+			Module.etjsOnLeave(error.message);
+		}
+	}, { signal: stops.signal });
+	canvas.addEventListener('webglcontextlost', () => Module.etjsOnLeave('The browser took the graphics away.'), { signal: stops.signal });
 	onLoading('map', ...downloads.stop());
 	await painted();
 	Module._Sys_EmscriptenPageInput();
@@ -624,6 +632,7 @@ export async function createViewer({
 		debug: { command, alive: (slot) => Boolean(Module._Viewer_Alive(slot)), stats: () => JSON.parse(Module.UTF8ToString(Module._Sys_EmscriptenStats())), pak0 },
 		close() {
 			closed = true;
+			stops.abort();
 			stopFeeds();
 			clearInterval(naming);
 			memory.pause(FS);
