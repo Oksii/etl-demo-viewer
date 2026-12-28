@@ -547,7 +547,8 @@ void SV_CL_DemoStill(void)
 {
 	client_t *cl = &svs.clients[0];
 
-	if (!svclc.demo.playing || sv.state != SS_GAME || cl->state != CS_ACTIVE || cl->stillCommand == cl->lastClientCommand
+	if (!svclc.demo.playing || sv.state != SS_GAME || cl->state != CS_ACTIVE
+	    || (cl->stillCommand == cl->lastClientCommand && cl->deltaMessage > 0) // none yet: a jump to the end
 	    || cl->netchan.unsentFragments || cl->netchan_start_queue)
 	{
 		return;

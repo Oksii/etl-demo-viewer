@@ -1578,6 +1578,7 @@ static void SV_CL_PlaySnapshots(void)
 			if (SV_CL_DemoEnded())
 			{
 				sv.timeResidual = 0;
+				SV_CL_DemoStill(); // the viewer may still be loading after a jump
 				return;
 			}
 			SV_CL_ReadDemoMessage();
