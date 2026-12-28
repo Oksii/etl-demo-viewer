@@ -727,6 +727,31 @@ void SV_CL_ParsePacketEntities(msg_t *msg, svclSnapshot_t *oldframe, svclSnapsho
 }
 
 /**
+ * @brief Takes what the last snapshot had and the new one hasn't out of the
+ * world. The new one is a delta from an older one: what came after that one and
+ * is gone again isn't among the removed entities.
+ * @param[in] last
+ * @param[in] now
+ */
+static void SV_CL_UnlinkGoneEntities(const svclSnapshot_t *last, const svclSnapshot_t *now)
+{
+	int i, number, at = 0;
+
+	for (i = 0; i < last->numEntities; i++)
+	{
+		number = svcl.parseEntities[(last->parseEntitiesNum + i) & (MAX_PARSE_ENTITIES - 1)].number;
+		while (at < now->numEntities && svcl.parseEntities[(now->parseEntitiesNum + at) & (MAX_PARSE_ENTITIES - 1)].number < number)
+		{
+			at++;
+		}
+		if (at == now->numEntities || svcl.parseEntities[(now->parseEntitiesNum + at) & (MAX_PARSE_ENTITIES - 1)].number != number)
+		{
+			SV_UnlinkEntity(SV_GentityNum(number));
+		}
+	}
+}
+
+/**
  * @brief If the snapshot is parsed properly, it will be copied to
  * cl.snap and saved in cl.snapshots[].  If the snapshot is invalid
  * for any reason, no changes to the state will be made at all.
@@ -761,6 +786,13 @@ void SV_CL_ParseSnapshot(msg_t *msg)
 	svcl.serverTime    = newSnap.serverTime;
 
 	newSnap.messageNum = svclc.serverMessageSequence;
+
+	if (svcl.snap.valid && newSnap.serverTime < svcl.snap.serverTime)
+	{
+		// an old snapshot that the server sent once more: it leaves out players
+		// that the next ones build on
+		Com_Memcpy(newSnap.playerstates, svcl.snap.playerstates, sizeof(newSnap.playerstates));
+	}
 
 	deltaNum = MSG_ReadByte(msg);
 	if (!deltaNum)
@@ -851,6 +883,10 @@ void SV_CL_ParseSnapshot(msg_t *msg)
 	// read packet entities
 	SV_CL_SHOWNET(msg, "packet entities");
 	SV_CL_ParsePacketEntities(msg, old, &newSnap);
+	if (svcls.TVServer && sv.gentities && !svclc.demo.skipping && svcl.snap.valid)
+	{
+		SV_CL_UnlinkGoneEntities(&svcl.snap, &newSnap);
+	}
 
 	// if not valid, dump the entire thing now that it has
 	// been properly read

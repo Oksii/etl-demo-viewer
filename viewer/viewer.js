@@ -354,7 +354,7 @@ export async function createViewer({
 			stopFeeds();
 			Module._Sys_EmscriptenPause(1);
 			sound.close();
-			setTimeout(() => onError(new ViewerError(/CM_LoadMap: Couldn't load/.test(reason) ? 'map' : 'engine', reason.replace(/\^./g, '').trim() || 'Playback stopped.')), 0);
+			setTimeout(() => onError(new ViewerError(/CM_LoadMap: Couldn't load/.test(reason) ? 'map' : /has no snapshot/.test(reason) ? 'format' : 'engine', reason.replace(/\^./g, '').trim() || 'Playback stopped.')), 0);
 		}
 	};
 	// what ends the engine without a word of its own: a trap, a part of pak0 that can't be read, the graphics taken away

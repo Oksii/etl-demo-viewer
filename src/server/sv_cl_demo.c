@@ -769,6 +769,10 @@ static void SV_CL_DemoStart(char *demo, int time)
 	while (!svcls.firstSnap || !svcl.serverTime)
 	{
 		SV_CL_ReadDemoMessage();
+		if (!svclc.demo.playing) // came to its end
+		{
+			Com_Error(ERR_DROP, "The recording has no snapshot");
+		}
 	}
 
 	if (!demoPoints.demoName[0])
