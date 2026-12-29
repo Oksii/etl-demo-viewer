@@ -467,7 +467,7 @@ void SV_CL_LinkSnapshotEntities(void)
 	sv.num_entities = 0;
 	for (i = 0; i < svcl.snap.numEntities; i++)
 	{
-		int            index  = (svcl.snap.parseEntitiesNum + i) & (MAX_PARSE_ENTITIES - 1);
+		int            index  = (svcl.snap.parseEntitiesNum + i) & (SV_CL_PARSE_ENTITIES - 1);
 		int            number = svcl.parseEntities[index].number;
 		sharedEntity_t *gEnt  = SV_GentityNum(number);
 
@@ -516,8 +516,8 @@ void SV_CL_DeltaEntity(msg_t *msg, svclSnapshot_t *frame, int newnum, entityStat
 {
 	// save the parsed entity state into the big circular buffer so
 	// it can be used as the source for a later delta
-	entityState_t  *state       = &svcl.parseEntities[svcl.parseEntitiesNum & (MAX_PARSE_ENTITIES - 1)];
-	entityShared_t *stateShared = &svcl.parseEntitiesShared[svcl.parseEntitiesNum & (MAX_PARSE_ENTITIES - 1)];
+	entityState_t  *state       = &svcl.parseEntities[svcl.parseEntitiesNum & (SV_CL_PARSE_ENTITIES - 1)];
+	entityShared_t *stateShared = &svcl.parseEntitiesShared[svcl.parseEntitiesNum & (SV_CL_PARSE_ENTITIES - 1)];
 	sharedEntity_t *gEnt;
 
 	if (unchanged)
@@ -614,9 +614,9 @@ void SV_CL_ParsePacketEntities(msg_t *msg, svclSnapshot_t *oldframe, svclSnapsho
 		else
 		{
 			oldstate = &svcl.parseEntities[
-				(oldframe->parseEntitiesNum + oldindex) & (MAX_PARSE_ENTITIES - 1)];
+				(oldframe->parseEntitiesNum + oldindex) & (SV_CL_PARSE_ENTITIES - 1)];
 			oldstateShared = &svcl.parseEntitiesShared[
-				(oldframe->parseEntitiesNum + oldindex) & (MAX_PARSE_ENTITIES - 1)];
+				(oldframe->parseEntitiesNum + oldindex) & (SV_CL_PARSE_ENTITIES - 1)];
 			oldnum = oldstate->number;
 		}
 	}
@@ -654,9 +654,9 @@ void SV_CL_ParsePacketEntities(msg_t *msg, svclSnapshot_t *oldframe, svclSnapsho
 			else
 			{
 				oldstate = &svcl.parseEntities[
-					(oldframe->parseEntitiesNum + oldindex) & (MAX_PARSE_ENTITIES - 1)];
+					(oldframe->parseEntitiesNum + oldindex) & (SV_CL_PARSE_ENTITIES - 1)];
 				oldstateShared = &svcl.parseEntitiesShared[
-					(oldframe->parseEntitiesNum + oldindex) & (MAX_PARSE_ENTITIES - 1)];
+					(oldframe->parseEntitiesNum + oldindex) & (SV_CL_PARSE_ENTITIES - 1)];
 				oldnum = oldstate->number;
 			}
 		}
@@ -679,9 +679,9 @@ void SV_CL_ParsePacketEntities(msg_t *msg, svclSnapshot_t *oldframe, svclSnapsho
 			else
 			{
 				oldstate = &svcl.parseEntities[
-					(oldframe->parseEntitiesNum + oldindex) & (MAX_PARSE_ENTITIES - 1)];
+					(oldframe->parseEntitiesNum + oldindex) & (SV_CL_PARSE_ENTITIES - 1)];
 				oldstateShared = &svcl.parseEntitiesShared[
-					(oldframe->parseEntitiesNum + oldindex) & (MAX_PARSE_ENTITIES - 1)];
+					(oldframe->parseEntitiesNum + oldindex) & (SV_CL_PARSE_ENTITIES - 1)];
 				oldnum = oldstate->number;
 			}
 		}
@@ -714,8 +714,8 @@ void SV_CL_ParsePacketEntities(msg_t *msg, svclSnapshot_t *oldframe, svclSnapsho
 		}
 		else
 		{
-			oldstate       = &svcl.parseEntities[(oldframe->parseEntitiesNum + oldindex) & (MAX_PARSE_ENTITIES - 1)];
-			oldstateShared = &svcl.parseEntitiesShared[(oldframe->parseEntitiesNum + oldindex) & (MAX_PARSE_ENTITIES - 1)];
+			oldstate       = &svcl.parseEntities[(oldframe->parseEntitiesNum + oldindex) & (SV_CL_PARSE_ENTITIES - 1)];
+			oldstateShared = &svcl.parseEntitiesShared[(oldframe->parseEntitiesNum + oldindex) & (SV_CL_PARSE_ENTITIES - 1)];
 			oldnum         = oldstate->number;
 		}
 	}
@@ -739,12 +739,12 @@ static void SV_CL_UnlinkGoneEntities(const svclSnapshot_t *last, const svclSnaps
 
 	for (i = 0; i < last->numEntities; i++)
 	{
-		number = svcl.parseEntities[(last->parseEntitiesNum + i) & (MAX_PARSE_ENTITIES - 1)].number;
-		while (at < now->numEntities && svcl.parseEntities[(now->parseEntitiesNum + at) & (MAX_PARSE_ENTITIES - 1)].number < number)
+		number = svcl.parseEntities[(last->parseEntitiesNum + i) & (SV_CL_PARSE_ENTITIES - 1)].number;
+		while (at < now->numEntities && svcl.parseEntities[(now->parseEntitiesNum + at) & (SV_CL_PARSE_ENTITIES - 1)].number < number)
 		{
 			at++;
 		}
-		if (at == now->numEntities || svcl.parseEntities[(now->parseEntitiesNum + at) & (MAX_PARSE_ENTITIES - 1)].number != number)
+		if (at == now->numEntities || svcl.parseEntities[(now->parseEntitiesNum + at) & (SV_CL_PARSE_ENTITIES - 1)].number != number)
 		{
 			SV_UnlinkEntity(SV_GentityNum(number));
 		}
@@ -841,7 +841,7 @@ void SV_CL_ParseSnapshot(msg_t *msg)
 			// is too old, so we can't reconstruct it properly.
 			Com_DPrintf("SV_CL_ParseSnapshot: Delta frame too old.\n");
 		}
-		else if (svcl.parseEntitiesNum - old->parseEntitiesNum > MAX_PARSE_ENTITIES - 128)
+		else if (svcl.parseEntitiesNum - old->parseEntitiesNum > SV_CL_PARSE_ENTITIES - 128)
 		{
 			Com_Error(ERR_DROP, "SV_CL_ParseSnapshot: Delta parseEntitiesNum too old.\n");
 		}

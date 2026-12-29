@@ -202,8 +202,13 @@ export async function createViewer({
 		const mapPaks = async ({ map, paks }) => {
 			const all = paks.split(' ');
 			const names = all[0] ? all.filter((name) => /^etmain\/[\w.+-]+$/.test(name) && !/\/pak[012]$/.test(name)).map((name) => name.slice(7)) : [map];
+			const original = PAK0_MAPS.includes(map.toLowerCase()); // some servers write Radar
+			// one begun as the server changed maps has the new map's name, but still the old one's pak
+			if (!original && !names.some((name) => name.toLowerCase().startsWith(map.toLowerCase()))) {
+				names.push(...new Set([map, map.toLowerCase()]));
+			}
 			const found = await Promise.allSettled(names.map((name) => pak(`${mapsUrl}${name}.pk3`, 'map', false).then((bytes) => [`etmain/${name}.pk3`, bytes])));
-			if (names.length && !found.some((f) => f.value) && !PAK0_MAPS.includes(map)) {
+			if (names.length && !found.some((f) => f.value) && !original) {
 				throw found[0].reason;
 			}
 			// one that is missing may be some server's extra
