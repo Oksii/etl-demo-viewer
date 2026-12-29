@@ -224,6 +224,7 @@ static void ETPro_InitValidEvents(void)
 	}
 	etpro_validEvent[EV_FALL_MEDIUM] = qfalse;
 	etpro_validEvent[EV_FALL_FAR]    = qfalse;
+	etpro_validEvent[EV_PLAYER_HIT]  = qtrue; // from ETPro's own events, see ETPro_TempEntity
 }
 
 #define ETPRO_EVENT_OK(e) ((e) == 0 || ((e) > 0 && (e) < EV_MAX_EVENTS && etpro_validEvent[(e)]))
@@ -623,6 +624,14 @@ static void ETPro_TempEntity(entityState_t *s)
 			s->effect1Time     = 0;
 			s->eType           = ET_EVENTS + EV_BULLET;
 		}
+		return;
+	// ETPro 3.2.0 has them as events of their own, which only the shooter is sent
+	case ETPRO_HIT_HEADSHOT:
+	case ETPRO_HIT_BODYSHOT:
+	case ETPRO_HIT_TEAMSHOT:
+		s->clientNum = g_entities[s->number].r.singleClient;
+		s->eventParm = ETPro_HitSound(v);
+		s->eType     = ET_EVENTS + EV_PLAYER_HIT;
 		return;
 	default:
 		break;
