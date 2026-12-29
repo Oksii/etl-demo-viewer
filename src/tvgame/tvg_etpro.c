@@ -895,6 +895,16 @@ static void ETPro_EntityFields(entityState_t *s)
 
 	switch (vtype)
 	{
+	case ETPRO_VAN_ET_GENERAL:
+	case ETPRO_VAN_ET_INVISIBLE:
+		if (s->number >= MAX_CLIENTS)
+		{
+			break;
+		}
+	// a player since the round ended (g_main.c: MoveClientToIntermission) or
+	// gibbed (g_combat.c: GibEntity): the blood of a late hit is still placed
+	// by the animation (CG_GetBleedOrigin)
+	// fall through
 	case ETPRO_VAN_ET_PLAYER:
 	case ETPRO_VAN_ET_CORPSE:
 		s->weapon     = ETPro_Weapon(s->weapon);
