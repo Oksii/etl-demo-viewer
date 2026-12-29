@@ -461,7 +461,7 @@ static void CG_General(centity_t *cent)
 				       !(s1->teamNum == 1 &&
 				         cent->lerpFrame.frame + s1->frame == s1->legsAnim + s1->torsoAnim))
 				{
-					cent->lerpFrame.frameTime += s1->weapon;
+					cent->lerpFrame.frameTime += s1->weapon > 0 ? s1->weapon : 50; // 0 would never come to an end: as SP_misc_gamemodel does
 					cent->lerpFrame.frame++;
 
 					if (cent->lerpFrame.frame >= s1->legsAnim + s1->torsoAnim)
@@ -1845,7 +1845,7 @@ static void CG_Mover(centity_t *cent)
 
 				while (cg.time >= cent->lerpFrame.frameTime)
 				{
-					cent->lerpFrame.frameTime += s1->weapon;
+					cent->lerpFrame.frameTime += s1->weapon > 0 ? s1->weapon : 50; // 0 would never come to an end: as SP_misc_gamemodel does
 					cent->lerpFrame.frame++;
 
 					if (cent->lerpFrame.frame >= s1->legsAnim + s1->torsoAnim)
