@@ -407,6 +407,29 @@ static void SV_CL_UnpackState(const demoPoint_t *point)
 }
 
 /**
+ * @brief Clears the parsed entities no later snapshot can build on, a demo point needn't keep them
+ */
+static void SV_CL_ClearOldEntities(void)
+{
+	int i, first = svcl.parseEntitiesNum;
+
+	for (i = 0; i < PACKET_BACKUP; i++)
+	{
+		const svclSnapshot_t *snap = &svcl.snapshots[i];
+
+		if (snap->valid && svcl.snap.messageNum - snap->messageNum < PACKET_BACKUP)
+		{
+			first = MIN(first, snap->parseEntitiesNum);
+		}
+	}
+	for (i = MAX(0, svcl.parseEntitiesNum - SV_CL_PARSE_ENTITIES); i < first; i++)
+	{
+		Com_Memset(&svcl.parseEntities[i & (SV_CL_PARSE_ENTITIES - 1)], 0, sizeof(entityState_t));
+		Com_Memset(&svcl.parseEntitiesShared[i & (SV_CL_PARSE_ENTITIES - 1)], 0, sizeof(entityShared_t));
+	}
+}
+
+/**
  * @brief Keeps the state after the message just read, if its minute has none yet
  */
 static void SV_CL_SaveDemoPoint(void)
@@ -424,6 +447,7 @@ static void SV_CL_SaveDemoPoint(void)
 		return;
 	}
 
+	SV_CL_ClearOldEntities();
 	point->size = SV_CL_PackState(NULL);
 	point->data = malloc(point->size * sizeof(*point->data));
 	if (!point->data)

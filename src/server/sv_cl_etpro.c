@@ -132,7 +132,7 @@ void SV_CL_ETPro_SkipFrame(void)
 	}
 	for (i = 0; i < svcl.snap.numEntities && count < (int)ARRAY_LEN(events); i++)
 	{
-		const entityState_t *ent = &svcl.parseEntities[(svcl.snap.parseEntitiesNum + i) & (MAX_PARSE_ENTITIES - 1)];
+		const entityState_t *ent = &svcl.parseEntities[(svcl.snap.parseEntitiesNum + i) & (SV_CL_PARSE_ENTITIES - 1)];
 
 		// in the original game's numbers they start one earlier than in ours
 		if (ent->eType >= ET_EVENTS - 1)

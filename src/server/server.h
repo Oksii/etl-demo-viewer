@@ -628,7 +628,8 @@ qboolean SV_Netchan_Process(client_t *client, msg_t *msg);
 
 //============================ TV server client ============================
 
-#define MAX_PARSE_ENTITIES  2048
+#define MAX_PARSE_ENTITIES  2048 ///< a client's (client.h)
+#define SV_CL_PARSE_ENTITIES 8192 ///< our own: a snapshot may build on any of the last PACKET_BACKUP, of more than 200 entities each
 
 
 #define SV_CL_MAXPACKETS 40
@@ -858,8 +859,8 @@ typedef struct
 	entityState_t currentStateEntities[MAX_GENTITIES];
 	entityShared_t currentStateEntitiesShared[MAX_GENTITIES];
 
-	entityState_t parseEntities[MAX_PARSE_ENTITIES];
-	entityShared_t parseEntitiesShared[MAX_PARSE_ENTITIES];
+	entityState_t parseEntities[SV_CL_PARSE_ENTITIES];
+	entityShared_t parseEntitiesShared[SV_CL_PARSE_ENTITIES];
 
 	int sv_fps;
 
